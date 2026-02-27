@@ -1,0 +1,5305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BlockMinds</title>
+  <script src="https://unpkg.com/lightweight-charts@3.8.0/dist/lightweight-charts.standalone.production.js"></script>
+  <!-- Supabase JS client (shared storage backend) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg-neutral:     #000;
+      --accent-up:      #00e676;
+      --accent-down:    #ff1744;
+      --accent-neutral: #f7931a;
+      --text:           #ffffff;
+      --subtext:        rgba(255,255,255,0.75);
+      --card:           rgba(255,255,255,0.10);
+      --card-border:    rgba(255,255,255,0.20);
+      --transition:     background 0.8s ease;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #000;
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      transition: var(--transition);
+    }
+
+    /* ── Top Navigation ──────────────────────── */
+    .top-nav {
+      position: sticky;
+      top: 0;
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      padding: 0 28px;
+      height: 56px;
+      background: #000;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      width: 100%;
+      flex-shrink: 0;
+    }
+
+    .nav-brand {
+      font-weight: 800;
+      font-size: 1rem;
+      color: #FFD700;
+      white-space: nowrap;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 4px;
+      flex: 1;
+    }
+
+    .nav-link {
+      color: rgba(255,255,255,0.55);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 8px;
+      transition: color 0.2s, background 0.2s;
+    }
+
+    .nav-link:hover,
+    .nav-link.active {
+      color: #fff;
+      background: rgba(255,255,255,0.08);
+    }
+
+    /* OP_WALLET connect / disconnect buttons — used by React WalletButton */
+    .opw-btn-connect {
+      background: rgba(247,147,26,0.15);
+      border: 1px solid rgba(247,147,26,0.4);
+      color: #f7931a;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+    .opw-btn-connect:hover    { background: rgba(247,147,26,0.25); }
+    .opw-btn-connect:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .opw-btn-disconnect {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: rgba(255,255,255,0.6);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.2s;
+      font-family: inherit;
+    }
+    .opw-btn-disconnect:hover { background: rgba(255,255,255,0.12); }
+
+    /* React wallet mount point — right-aligned in nav */
+    #wallet-root {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* ── WalletConnect popup CSS fix (mandatory per vibecode.finance) ─── */
+    .wallet-connect-modal,
+    [class*="walletconnect"] [class*="modal"],
+    [class*="WalletConnect"] [class*="Modal"] {
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      z-index: 99999 !important;
+      background: rgba(0, 0, 0, 0.7) !important;
+    }
+    .wallet-connect-modal > div,
+    [class*="walletconnect"] [class*="modal"] > div,
+    [class*="WalletConnect"] [class*="Modal"] > div {
+      position: relative !important;
+      max-width: 420px !important;
+      max-height: 80vh !important;
+      overflow-y: auto !important;
+      border-radius: 16px !important;
+    }
+
+    /* ── Home page section layout ────────────── */
+    #page-home {
+      display: flex;
+      flex-direction: row;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 20px;
+      padding: 24px 24px 68px;
+      flex: 1;
+    }
+
+    /* ── Two-column page layout ──────────────── */
+    .main-col {
+      flex: 1;
+      min-width: 0;
+      max-width: 860px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* ── Header ─────────────────────────────── */
+    .header {
+      text-align: center;
+      margin-bottom: 8px;
+    }
+
+    .header .logo {
+      font-size: 1.1rem;
+      font-weight: 700;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: #FFD700;
+      margin-bottom: 4px;
+    }
+
+    /* ── Price block ─────────────────────────── */
+    .price-block {
+      text-align: center;
+      margin: 8px 0 4px;
+    }
+
+    .price-usd {
+      font-size: clamp(4rem, 12vw, 9rem);
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      transition: color 0.6s ease;
+    }
+
+    .price-usd.up      { color: #00ff88; }
+    .price-usd.down    { color: #ff4444; }
+    .price-usd.neutral { color: var(--accent-neutral); }
+
+    .change-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 10px;
+      font-size: 1.35rem;
+      font-weight: 600;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 16px;
+      border-radius: 50px;
+      font-size: 1.25rem;
+      font-weight: 700;
+      transition: background 0.6s ease, color 0.6s ease;
+    }
+
+    .badge.up      { background: rgba(0,230,118,0.18); color: var(--accent-up); }
+    .badge.down    { background: rgba(255,23,68,0.18);  color: var(--accent-down); }
+    .badge.neutral { background: rgba(247,147,26,0.18); color: var(--accent-neutral); }
+
+    .arrow { font-size: 1.4rem; line-height: 1; }
+
+    .abs-change {
+      color: var(--subtext);
+      font-size: 1rem;
+      font-weight: 400;
+    }
+
+    /* ── Stats row ───────────────────────────── */
+    .stats-row {
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin: 18px 0 22px;
+    }
+
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 12px 22px;
+      text-align: center;
+      min-width: 130px;
+    }
+
+    .stat-label {
+      font-size: 0.7rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--subtext);
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    /* ── Chart ───────────────────────────────── */
+    .chart-wrapper {
+      width: 100%;
+      max-width: 820px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 20px 24px 16px;
+      margin-bottom: 24px;
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .chart-title {
+      font-size: 0.8rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--subtext);
+    }
+
+    .range-pills {
+      display: flex;
+      gap: 6px;
+    }
+
+    .range-pill {
+      background: transparent;
+      border: 1px solid var(--card-border);
+      color: var(--subtext);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 50px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .range-pill:hover,
+    .range-pill.active {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border-color: rgba(255,255,255,0.3);
+    }
+
+    #priceChart {
+      width: 100%;
+      height: 300px;
+      border-radius: 0 0 10px 10px;
+      overflow: hidden;
+    }
+
+    .chart-ohlc {
+      display: flex;
+      gap: 14px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: rgba(255,255,255,0.45);
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .chart-ohlc b { color: #fff; font-weight: 700; }
+
+    /* ── Bottom controls ─────────────────────── */
+    .controls {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .refresh-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: 600;
+      padding: 12px 28px;
+      border-radius: 50px;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.15s;
+    }
+
+    .refresh-btn:hover  { background: rgba(255,255,255,0.18); }
+    .refresh-btn:active { transform: scale(0.97); }
+
+    .refresh-btn .icon { font-size: 1.1rem; transition: transform 0.6s ease; }
+    .refresh-btn.spinning .icon { transform: rotate(360deg); }
+
+    .last-updated {
+      font-size: 0.78rem;
+      color: var(--subtext);
+    }
+
+    /* ── Loading / Error overlay ─────────────── */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      background: rgba(0,0,0,0.75);
+      backdrop-filter: blur(6px);
+      z-index: 100;
+      font-size: 1.1rem;
+      color: #fff;
+      transition: opacity 0.4s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .spinner {
+      width: 48px;
+      height: 48px;
+      border: 4px solid rgba(255,255,255,0.2);
+      border-top-color: #f7931a;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-msg {
+      max-width: 340px;
+      text-align: center;
+      line-height: 1.6;
+      color: #ffcdd2;
+    }
+
+    .retry-btn {
+      background: #f7931a;
+      border: none;
+      color: #000;
+      font-weight: 700;
+      padding: 10px 26px;
+      border-radius: 50px;
+      cursor: pointer;
+      font-size: 0.95rem;
+    }
+
+    /* ── Live Ticker ─────────────────────────── */
+    .ticker-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 44px;
+      background: #0a0a0a;
+      border-top: 1px solid rgba(255,255,255,0.15);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      z-index: 50;
+    }
+
+    .ticker-label {
+      flex-shrink: 0;
+      padding: 0 14px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #f7931a;
+      border-right: 1px solid rgba(255,255,255,0.12);
+      height: 100%;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: #0a0a0a;
+      z-index: 1;
+    }
+
+    .ticker-live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #00e676;
+      flex-shrink: 0;
+      animation: pulse-dot 1.4s ease-in-out infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.3; transform: scale(0.7); }
+    }
+
+    .ticker-scroll-area {
+      flex: 1;
+      overflow: hidden;
+      height: 100%;
+      display: flex;
+      align-items: center;
+    }
+
+    .ticker-track {
+      display: inline-flex;
+      align-items: center;
+      white-space: nowrap;
+      animation: ticker-scroll 32s linear infinite;
+      will-change: transform;
+    }
+
+    .ticker-track:hover { animation-play-state: paused; }
+
+    @keyframes ticker-scroll {
+      0%   { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+
+    .ticker-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 26px;
+      font-size: 0.82rem;
+    }
+
+    .t-sym   { font-weight: 800; color: #f7931a; }
+    .t-price { font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+    .t-pct   { font-weight: 600; }
+    .t-arrow { font-weight: 700; font-size: 0.75rem; }
+    .t-sep   { color: rgba(255,255,255,0.18); font-size: 0.55rem; padding-left: 6px; }
+
+    /* ── Wallet Checker ──────────────────────── */
+    .wallet-checker {
+      width: 100%;
+      max-width: 820px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 20px 24px;
+      margin-bottom: 20px;
+    }
+
+    .wallet-checker-title {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--subtext);
+      margin-bottom: 14px;
+    }
+
+    .wallet-input-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .wallet-input {
+      flex: 1;
+      min-width: 0;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      color: #fff;
+      font-size: 0.875rem;
+      font-family: 'Courier New', monospace;
+      padding: 10px 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .wallet-input:focus        { border-color: #00e676; }
+    .wallet-input::placeholder { color: rgba(255,255,255,0.22); font-family: 'Segoe UI', system-ui, sans-serif; }
+
+    .wallet-btn {
+      flex-shrink: 0;
+      background: rgba(0,230,118,0.12);
+      border: 1px solid rgba(0,230,118,0.35);
+      color: #00e676;
+      font-size: 0.85rem;
+      font-weight: 700;
+      padding: 10px 20px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+      white-space: nowrap;
+    }
+    .wallet-btn:hover    { background: rgba(0,230,118,0.22); }
+    .wallet-btn:active   { transform: scale(0.97); }
+    .wallet-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    .wallet-loading {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      margin-top: 14px;
+      font-size: 0.82rem;
+      color: var(--subtext);
+    }
+    .wallet-loading.visible { display: flex; }
+
+    .wallet-spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255,255,255,0.12);
+      border-top-color: #00e676;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+
+    .wallet-error {
+      display: none;
+      margin-top: 14px;
+      padding: 10px 14px;
+      background: rgba(255,68,68,0.1);
+      border: 1px solid rgba(255,68,68,0.28);
+      border-radius: 10px;
+      color: #ff8888;
+      font-size: 0.82rem;
+      line-height: 1.5;
+    }
+    .wallet-error.visible { display: block; }
+
+    .wallet-result         { display: none; margin-top: 16px; }
+    .wallet-result.visible { display: block; }
+
+    .wallet-result-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+    }
+
+    .wallet-result-item {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      padding: 12px 15px;
+    }
+
+    .wallet-result-label {
+      font-size: 0.63rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--subtext);
+      margin-bottom: 5px;
+    }
+
+    .wallet-result-value         { font-size: 0.95rem; font-weight: 700; color: #fff; word-break: break-all; }
+    .wallet-result-value.addr    { font-size: 0.75rem; font-family: 'Courier New', monospace; color: rgba(255,255,255,0.65); }
+    .wallet-result-value.btc-val { color: #00e676; font-size: 1.1rem; }
+    .wallet-result-value.usd-val { color: #FFD700; font-size: 1.05rem; }
+
+    .wallet-source {
+      margin-top: 10px;
+      font-size: 0.64rem;
+      color: rgba(255,255,255,0.3);
+    }
+
+    /* ── Transaction History ─────────────────────── */
+    .tx-history-wrap {
+      width: 100%;
+      max-width: 820px;
+      margin-top: 20px;
+    }
+
+    .tx-history-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 20px 24px 22px;
+    }
+
+    .tx-history-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .tx-history-title {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      color: var(--subtext);
+      flex: 1;
+    }
+
+    .tx-history-addr {
+      font-size: 0.68rem;
+      color: rgba(255,255,255,0.28);
+      font-family: 'Courier New', monospace;
+    }
+
+    /* loading */
+    .tx-loading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.82rem;
+      color: var(--subtext);
+      padding: 8px 0;
+    }
+    .tx-spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255,255,255,0.1);
+      border-top-color: #f7931a;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+
+    .tx-empty {
+      text-align: center;
+      color: rgba(255,255,255,0.3);
+      font-size: 0.88rem;
+      padding: 28px 0;
+    }
+
+    /* table */
+    .tx-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .tx-table thead th {
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.35);
+      padding: 0 10px 10px;
+      text-align: left;
+      border-bottom: 1px solid rgba(255,255,255,0.07);
+    }
+    .tx-table thead th:last-child  { text-align: right; }
+    .tx-table thead th.tx-col-amt  { text-align: right; }
+
+    .tx-table tbody tr {
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      transition: background 0.15s;
+    }
+    .tx-table tbody tr:last-child  { border-bottom: none; }
+    .tx-table tbody tr:hover       { background: rgba(255,255,255,0.03); }
+
+    .tx-table tbody td {
+      padding: 11px 10px;
+      font-size: 0.8rem;
+      vertical-align: middle;
+    }
+
+    /* hash cell */
+    .tx-hash-cell {
+      font-family: 'Courier New', monospace;
+      font-size: 0.75rem;
+      color: rgba(255,255,255,0.55);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .tx-hash-cell:hover { color: #f7931a; }
+    .tx-hash-copy-icon  { font-size: 0.65rem; opacity: 0.5; }
+    .tx-hash-cell.copied { color: #00e676 !important; }
+
+    /* type badge */
+    .tx-type-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 10px;
+      border-radius: 50px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .tx-type-sent     { background: rgba(255,23,68,0.14);  color: #ff6b6b; }
+    .tx-type-received { background: rgba(0,230,118,0.13);  color: #00e676; }
+    .tx-type-opnet    { background: rgba(247,147,26,0.12); color: #f7931a; }
+
+    /* amount */
+    .tx-amt-sent     { color: #ff6b6b; font-weight: 700; text-align: right; white-space: nowrap; }
+    .tx-amt-received { color: #00e676; font-weight: 700; text-align: right; white-space: nowrap; }
+    .tx-amt-neutral  { color: rgba(255,255,255,0.4); text-align: right; }
+
+    /* date */
+    .tx-date-cell { color: rgba(255,255,255,0.45); font-size: 0.75rem; white-space: nowrap; }
+
+    /* status badge */
+    .tx-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 10px;
+      border-radius: 50px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      white-space: nowrap;
+      float: right;
+    }
+    .tx-status-confirmed { background: rgba(0,230,118,0.1);   color: #00e676; }
+    .tx-status-pending   { background: rgba(247,147,26,0.12); color: #f7931a; }
+
+    @media (max-width: 580px) {
+      .tx-table thead th.tx-col-date   { display: none; }
+      .tx-table tbody td.tx-col-date   { display: none; }
+    }
+
+    /* ── Widgets row ─────────────────────────── */
+    .widgets-row {
+      display: flex;
+      gap: 16px;
+      width: 100%;
+      max-width: 820px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .widget-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 18px 20px;
+      flex: 1;
+      min-width: 200px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .widget-title {
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--subtext);
+      margin-bottom: 14px;
+    }
+
+    /* ── Converter ───────────────────────────── */
+    .conv-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+
+    .conv-field label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--subtext);
+    }
+
+    .conv-field input {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      color: #fff;
+      font-size: 1.05rem;
+      font-weight: 600;
+      padding: 9px 13px;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.2s;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .conv-field input:focus        { border-color: #00e676; }
+    .conv-field input::placeholder { color: rgba(255,255,255,0.22); }
+    .conv-field input::-webkit-outer-spin-button,
+    .conv-field input::-webkit-inner-spin-button { -webkit-appearance: none; }
+    .conv-field input[type=number] { -moz-appearance: textfield; }
+
+    .conv-divider {
+      text-align: center;
+      color: var(--subtext);
+      font-size: 1rem;
+      margin: 2px 0 6px;
+    }
+
+    .conv-rate {
+      font-size: 0.72rem;
+      color: var(--subtext);
+      text-align: center;
+      margin-top: auto;
+      padding-top: 10px;
+    }
+
+    /* ── Fear & Greed ────────────────────────── */
+    .fng-gauge-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1;
+    }
+
+    .fng-gauge { width: 100%; max-width: 190px; }
+
+    .fng-arc-fill {
+      transition: stroke-dashoffset 1s ease, stroke 0.6s ease;
+    }
+
+    .fng-label {
+      font-size: 0.92rem;
+      font-weight: 700;
+      text-align: center;
+      margin-top: 2px;
+      transition: color 0.6s ease;
+    }
+
+    /* ── Halving Countdown ───────────────────── */
+    .halving-units {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      flex: 1;
+    }
+
+    .halving-unit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      min-width: 44px;
+    }
+
+    .halving-num {
+      font-size: 1.65rem;
+      font-weight: 800;
+      font-family: 'Courier New', monospace;
+      font-variant-numeric: tabular-nums;
+      color: #00e676;
+      line-height: 1;
+    }
+
+    .halving-unit-label {
+      font-size: 0.58rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--subtext);
+    }
+
+    .halving-sep {
+      font-size: 1.3rem;
+      font-weight: 800;
+      color: #00e676;
+      opacity: 0.4;
+      padding-bottom: 18px;
+      margin: 0 1px;
+    }
+
+    .halving-info {
+      font-size: 0.68rem;
+      color: var(--subtext);
+      text-align: center;
+      margin-top: auto;
+      padding-top: 10px;
+    }
+
+    /* ── News Panel ──────────────────────────── */
+    .news-panel {
+      width: 300px;
+      min-width: 280px;
+      flex-shrink: 0;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      position: sticky;
+      top: 80px;                        /* 56px nav + 24px gap */
+      max-height: calc(100vh - 156px);  /* adjusted for nav */
+      overflow: hidden;
+    }
+
+    .news-panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px 12px;
+      border-bottom: 1px solid var(--card-border);
+      flex-shrink: 0;
+    }
+
+    .news-panel-title {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--subtext);
+    }
+
+    .news-live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #00e676;
+      animation: pulse-dot 1.4s ease-in-out infinite;
+    }
+
+    .news-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 0;
+    }
+
+    .news-list::-webkit-scrollbar { width: 3px; }
+    .news-list::-webkit-scrollbar-track { background: transparent; }
+    .news-list::-webkit-scrollbar-thumb {
+      background: rgba(255,255,255,0.15);
+      border-radius: 2px;
+    }
+
+    .news-item {
+      padding: 11px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      transition: background 0.15s;
+    }
+
+    .news-item:hover       { background: rgba(255,255,255,0.05); }
+    .news-item:last-child  { border-bottom: none; }
+
+    .news-headline {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #fff;
+      line-height: 1.45;
+      text-decoration: none;
+      margin-bottom: 6px;
+      transition: color 0.15s;
+    }
+
+    .news-headline:hover { color: #00e676; }
+
+    .news-meta {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.67rem;
+      color: var(--subtext);
+    }
+
+    .news-source { color: #00e676; font-weight: 600; }
+    .news-sep    { opacity: 0.35; }
+
+    .news-status {
+      padding: 20px 16px;
+      font-size: 0.8rem;
+      color: var(--subtext);
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    /* ── Bitcoin Expert Analysis ─────────────── */
+    .analyst-section {
+      width: 100%;
+      max-width: 820px;
+      margin-bottom: 28px;
+    }
+
+    .analyst-section-title {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.45);
+      margin-bottom: 14px;
+      padding-left: 2px;
+    }
+
+    .analyst-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .analyst-card {
+      background: rgba(255,255,255,0.05);
+      border: 1.5px solid rgba(255,255,255,0.1);
+      border-radius: 18px;
+      padding: 20px 18px 16px;
+      display: flex;
+      flex-direction: column;
+      transition: background 0.2s, transform 0.18s, box-shadow 0.2s;
+    }
+
+    .analyst-card.bullish {
+      border-color: rgba(0,230,118,0.32);
+      box-shadow: inset 0 0 30px rgba(0,230,118,0.03);
+    }
+
+    .analyst-card.bearish {
+      border-color: rgba(255,100,100,0.32);
+      box-shadow: inset 0 0 30px rgba(255,100,100,0.03);
+    }
+
+    .analyst-card:hover {
+      background: rgba(255,255,255,0.08);
+      transform: translateY(-2px);
+    }
+
+    .analyst-card.bullish:hover { box-shadow: 0 8px 28px rgba(0,0,0,0.45), 0 0 0 1px rgba(0,230,118,0.18); }
+    .analyst-card.bearish:hover { box-shadow: 0 8px 28px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,100,100,0.18); }
+
+    .analyst-header {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      margin-bottom: 15px;
+    }
+
+    .analyst-avatar {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.88rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: #fff;
+    }
+
+    .av-saylor { background: linear-gradient(140deg, #1e3a8a, #3b82f6); }
+    .av-schiff { background: linear-gradient(140deg, #7f1d1d, #ef4444); }
+    .av-wood   { background: linear-gradient(140deg, #4c1d95, #8b5cf6); }
+
+    .analyst-meta { flex: 1; min-width: 0; }
+
+    .analyst-name {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .analyst-job {
+      font-size: 0.68rem;
+      color: rgba(255,255,255,0.4);
+      margin-top: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .analyst-badge {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.6rem;
+      font-weight: 800;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 100px;
+      margin-top: 5px;
+    }
+
+    .analyst-badge.bull { background: rgba(0,230,118,0.14); color: #00e676; border: 1px solid rgba(0,230,118,0.28); }
+    .analyst-badge.bear { background: rgba(255,100,100,0.14); color: #ff6b6b; border: 1px solid rgba(255,100,100,0.28); }
+
+    .analyst-prediction {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .analyst-pred-label {
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.3);
+    }
+
+    .analyst-pred-value {
+      font-size: 1.1rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .analyst-card.bullish .analyst-pred-value { color: #00e676; }
+    .analyst-card.bearish .analyst-pred-value { color: #ff6b6b; }
+
+    .analyst-sparkline {
+      width: 100%;
+      height: 54px;
+      margin-bottom: 13px;
+      display: block;
+    }
+
+    .analyst-summary {
+      font-size: 0.8rem;
+      color: rgba(255,255,255,0.55);
+      line-height: 1.56;
+      margin-bottom: 13px;
+    }
+
+    .analyst-full {
+      display: none;
+      font-size: 0.8rem;
+      color: rgba(255,255,255,0.6);
+      line-height: 1.65;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      padding-top: 13px;
+      margin-bottom: 12px;
+    }
+
+    .analyst-card.expanded .analyst-full { display: block; }
+
+    .analyst-expand-btn {
+      background: none;
+      border: none;
+      color: rgba(255,255,255,0.3);
+      font-size: 0.73rem;
+      font-family: inherit;
+      cursor: pointer;
+      padding: 0;
+      margin-top: auto;
+      padding-top: 4px;
+      transition: color 0.2s;
+      text-align: left;
+    }
+
+    .analyst-expand-btn:hover { color: rgba(255,255,255,0.65); }
+    .analyst-card.expanded .analyst-expand-btn { color: rgba(255,255,255,0.45); }
+
+    @media (max-width: 700px) {
+      .analyst-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ── Articles Page ───────────────────────── */
+    /* ── Articles page ───────────────────────────── */
+    #page-articles { width: 100%; flex: 1; }
+
+    .articles-page-wrap {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 36px 24px 80px;
+    }
+
+    .page-title-3d {
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      color: #fff;
+      text-shadow:
+        1px 1px 0 #444,
+        2px 2px 0 #333,
+        3px 3px 0 #222,
+        4px 4px 12px rgba(0,0,0,0.9);
+      transform: perspective(600px) rotateX(4deg);
+      transform-origin: center bottom;
+      margin-bottom: 28px;
+    }
+
+    /* ── Tab navigation ─────────────────────────── */
+    .art-tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 32px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .art-tab-btn {
+      background: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      color: rgba(255,255,255,0.45);
+      font-size: 0.92rem;
+      font-weight: 700;
+      padding: 10px 22px 13px;
+      cursor: pointer;
+      font-family: inherit;
+      margin-bottom: -1px;
+      transition: color 0.2s, border-color 0.2s;
+      white-space: nowrap;
+    }
+    .art-tab-btn:hover  { color: rgba(255,255,255,0.8); }
+    .art-tab-btn.active { color: #f7931a; border-bottom-color: #f7931a; }
+
+    /* ── Write tab: two-column layout ───────────── */
+    .art-write-layout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .article-form-card,
+    .art-leaderboard-card {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 18px;
+      padding: 26px 28px;
+    }
+
+    .section-heading {
+      font-size: 1rem;
+      font-weight: 700;
+      color: rgba(255,255,255,0.85);
+      margin-bottom: 18px;
+    }
+
+    /* ── Submission form ─────────────────────────── */
+    .art-field { margin-bottom: 12px; }
+
+    .art-field input,
+    .art-field textarea {
+      width: 100%;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 10px;
+      color: #fff;
+      font-size: 0.9rem;
+      font-family: inherit;
+      padding: 11px 14px;
+      outline: none;
+      transition: border-color 0.2s;
+      resize: vertical;
+    }
+    .art-field input::placeholder,
+    .art-field textarea::placeholder { color: rgba(255,255,255,0.28); }
+    .art-field input:focus,
+    .art-field textarea:focus { border-color: #00e676; }
+    .art-field textarea { min-height: 110px; }
+
+    .art-submit-btn {
+      background: rgba(0,230,118,0.15);
+      border: 1px solid rgba(0,230,118,0.4);
+      color: #00e676;
+      font-size: 0.9rem;
+      font-weight: 700;
+      padding: 11px 26px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+      margin-top: 4px;
+      font-family: inherit;
+    }
+    .art-submit-btn:hover  { background: rgba(0,230,118,0.25); }
+    .art-submit-btn:active { transform: scale(0.98); }
+
+    #artFeedback {
+      margin-top: 12px;
+      font-size: 0.84rem;
+      min-height: 22px;
+    }
+    .art-feedback-ok  { color: #00e676; }
+    .art-feedback-err { color: #ff6b6b; }
+
+    /* ── Reward badge (Feature 2) ─────────────────── */
+    .art-reward-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(247,147,26,0.1);
+      border: 1px solid rgba(247,147,26,0.3);
+      border-radius: 8px;
+      color: #f7931a;
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 7px 14px;
+      margin-bottom: 12px;
+    }
+
+    /* ── Claim reward button (Feature 2) ──────────── */
+    .art-claim-btn {
+      display: inline-block;
+      background: rgba(247,147,26,0.15);
+      border: 1px solid rgba(247,147,26,0.4);
+      color: #f7931a;
+      font-size: 0.88rem;
+      font-weight: 700;
+      padding: 9px 20px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+      font-family: inherit;
+      margin-top: 10px;
+    }
+    .art-claim-btn:hover   { background: rgba(247,147,26,0.25); }
+    .art-claim-btn:active  { transform: scale(0.97); }
+    .art-claim-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    /* ── Pending Rewards card ─────────────────────── */
+    .pending-balance-card {
+      background: rgba(0,230,118,0.06);
+      border: 1px solid rgba(0,230,118,0.22);
+      border-radius: 16px;
+      padding: 18px 22px;
+      margin-bottom: 16px;
+    }
+    .pending-balance-label {
+      font-size: 0.7rem; font-weight: 700;
+      letter-spacing: 0.12em; text-transform: uppercase;
+      color: rgba(0,230,118,0.6); margin-bottom: 8px;
+    }
+    .pending-balance-amount {
+      font-size: 1.8rem; font-weight: 800;
+      color: #00e676; letter-spacing: -0.02em;
+      line-height: 1; margin-bottom: 5px;
+    }
+    .pending-balance-detail {
+      font-size: 0.75rem; color: rgba(255,255,255,0.4);
+      margin-bottom: 14px;
+    }
+    .art-claim-all-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(0,230,118,0.15);
+      border: 1px solid rgba(0,230,118,0.35);
+      color: #00e676; font-size: 0.88rem; font-weight: 700;
+      padding: 9px 20px; border-radius: 10px;
+      cursor: pointer; transition: background 0.2s, transform 0.1s;
+      font-family: inherit;
+    }
+    .art-claim-all-btn:hover   { background: rgba(0,230,118,0.25); }
+    .art-claim-all-btn:active  { transform: scale(0.97); }
+    .art-claim-all-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    /* ── Processing / paid states inside pending card ── */
+    .pending-processing-msg {
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(247,147,26,0.1); border: 1px solid rgba(247,147,26,0.3);
+      border-radius: 9px; padding: 10px 14px;
+      font-size: 0.83rem; font-weight: 700; color: #f7931a;
+    }
+    .pending-paid-msg {
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(0,230,118,0.08); border: 1px solid rgba(0,230,118,0.25);
+      border-radius: 9px; padding: 10px 14px;
+      font-size: 0.83rem; font-weight: 700; color: #00e676;
+    }
+
+    /* ── Admin Claims Panel ───────────────────────── */
+    .admin-panel {
+      background: rgba(255,215,0,0.04);
+      border: 1px solid rgba(255,215,0,0.28);
+      border-radius: 16px; padding: 20px 24px;
+      margin-bottom: 24px;
+    }
+    .admin-panel-heading {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 0.72rem; font-weight: 800;
+      letter-spacing: 0.14em; text-transform: uppercase;
+      color: #FFD700; margin-bottom: 16px;
+    }
+    .admin-badge {
+      background: rgba(255,215,0,0.15); border: 1px solid rgba(255,215,0,0.4);
+      color: #FFD700; font-size: 0.64rem; font-weight: 800;
+      padding: 2px 8px; border-radius: 20px; letter-spacing: 0.1em;
+    }
+    .claim-req-row {
+      display: flex; align-items: flex-start; gap: 14px;
+      padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,0.07);
+      flex-wrap: wrap;
+    }
+    .claim-req-row:last-child { border-bottom: none; }
+    .claim-req-info { flex: 1; min-width: 0; }
+    .claim-req-wallet {
+      font-family: 'Courier New', monospace; font-size: 0.72rem;
+      color: #f7931a; margin-bottom: 3px; word-break: break-all;
+    }
+    .claim-req-tip {
+      font-family: 'Courier New', monospace; font-size: 0.68rem;
+      color: rgba(255,255,255,0.4); margin-bottom: 4px; word-break: break-all;
+    }
+    .claim-req-meta { font-size: 0.72rem; color: rgba(255,255,255,0.35); }
+    .claim-req-amount {
+      font-size: 1.1rem; font-weight: 800; color: #00e676;
+      white-space: nowrap; align-self: center;
+    }
+    .claim-mark-btn {
+      align-self: center; white-space: nowrap;
+      background: rgba(0,230,118,0.12); border: 1px solid rgba(0,230,118,0.35);
+      color: #00e676; font-size: 0.8rem; font-weight: 700;
+      padding: 8px 16px; border-radius: 9px; cursor: pointer;
+      font-family: inherit; transition: background 0.2s, transform 0.1s;
+    }
+    .claim-mark-btn:hover   { background: rgba(0,230,118,0.22); }
+    .claim-mark-btn:active  { transform: scale(0.97); }
+    .claim-mark-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+    .admin-no-claims {
+      font-size: 0.85rem; color: rgba(255,255,255,0.3);
+      text-align: center; padding: 16px 0;
+    }
+    .claim-completed-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.05);
+      font-size: 0.78rem; color: rgba(255,255,255,0.35);
+      flex-wrap: wrap;
+    }
+    .claim-completed-row:last-child { border-bottom: none; }
+    .claim-done-badge {
+      background: rgba(0,230,118,0.1); border: 1px solid rgba(0,230,118,0.25);
+      color: #00e676; font-size: 0.65rem; font-weight: 700;
+      padding: 2px 7px; border-radius: 20px; white-space: nowrap;
+    }
+
+    /* ── Leaderboard author click-button ────────────── */
+    .lb-author-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: inherit;
+      cursor: pointer;
+      text-align: left;
+      transition: text-decoration 0.15s;
+    }
+    .lb-author-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .lb-gold   .lb-author-btn { color: #FFD700; }
+    .lb-silver .lb-author-btn { color: #C0C0C0; }
+    .lb-bronze .lb-author-btn { color: #CD7F32; }
+
+    /* ── Articles filter banner ──────────────────── */
+    .art-filter-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: rgba(247,147,26,0.09);
+      border: 1px solid rgba(247,147,26,0.3);
+      border-radius: 12px;
+      padding: 12px 18px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .art-filter-label {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: rgba(255,255,255,0.75);
+    }
+    .art-filter-label strong {
+      color: #f7931a;
+      font-size: 0.95rem;
+    }
+    .art-filter-clear-btn {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.18);
+      color: rgba(255,255,255,0.75);
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: inherit;
+      white-space: nowrap;
+      transition: background 0.2s, color 0.2s;
+    }
+    .art-filter-clear-btn:hover { background: rgba(255,255,255,0.14); color: #fff; }
+
+    /* ── Leaderboard wallet address (Feature 3) ───── */
+    .lb-wallet-addr {
+      font-size: 0.68rem;
+      color: rgba(255,255,255,0.28);
+      font-family: 'Courier New', monospace;
+      margin-left: 5px;
+      font-weight: 400;
+    }
+
+    /* ── Leaderboard ─────────────────────────────── */
+    .lb-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      margin-bottom: 6px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid transparent;
+      transition: background 0.2s;
+    }
+    .lb-row:last-child { margin-bottom: 0; }
+    .lb-row:hover { background: rgba(255,255,255,0.08); }
+
+    .lb-gold   { background: rgba(255,215,0,0.1)   !important; border-color: rgba(255,215,0,0.25)   !important; }
+    .lb-silver { background: rgba(192,192,192,0.08) !important; border-color: rgba(192,192,192,0.2)  !important; }
+    .lb-bronze { background: rgba(205,127,50,0.09) !important; border-color: rgba(205,127,50,0.22)  !important; }
+
+    .lb-rank   { font-size: 1.25rem; min-width: 30px; text-align: center; }
+    .lb-author {
+      flex: 1;
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: #fff;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .lb-count        { font-size: 0.76rem; color: rgba(255,255,255,0.4); white-space: nowrap; }
+    .lb-reward-hint  { font-size: 0.7rem; color: rgba(0,230,118,0.55); white-space: nowrap; margin-left: auto; padding-left: 6px; }
+
+    .lb-gold   .lb-author { color: #FFD700; }
+    .lb-silver .lb-author { color: #C0C0C0; }
+    .lb-bronze .lb-author { color: #CD7F32; }
+
+    /* ── Article cards (Read tab) ────────────────── */
+    .article-card {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 16px;
+      margin-bottom: 16px;
+      overflow: hidden;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .article-card:hover { border-color: rgba(247,147,26,0.3); background: rgba(255,255,255,0.07); }
+
+    .art-card-header {
+      padding: 22px 24px 16px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .article-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 8px;
+      line-height: 1.35;
+    }
+
+    .article-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      color: rgba(255,255,255,0.5);
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .article-author { color: #f7931a; font-weight: 600; }
+    .article-sep    { opacity: 0.4; }
+    .article-addr   { font-family: 'Courier New', monospace; font-size: 0.7rem; }
+
+    .article-preview {
+      font-size: 0.88rem;
+      line-height: 1.65;
+      color: rgba(255,255,255,0.6);
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-bottom: 10px;
+    }
+    .article-full {
+      display: none;
+      font-size: 0.9rem;
+      line-height: 1.75;
+      color: rgba(255,255,255,0.85);
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-bottom: 10px;
+    }
+    .article-card.expanded .article-preview { display: none; }
+    .article-card.expanded .article-full    { display: block; }
+
+    .art-expand-btn {
+      background: none;
+      border: none;
+      color: #f7931a;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .art-expand-btn:hover { text-decoration: underline; }
+
+    .art-card-footer {
+      padding: 12px 24px 18px;
+      border-top: 1px solid rgba(255,255,255,0.07);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .tip-btn {
+      background: rgba(247,147,26,0.12);
+      border: 1px solid rgba(247,147,26,0.35);
+      color: #f7931a;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 7px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s;
+      font-family: inherit;
+    }
+    .tip-btn:hover    { background: rgba(247,147,26,0.22); }
+    .tip-btn:disabled { opacity: 0.5; cursor: default; }
+
+    /* ── Image upload zone ──────────────────────── */
+    .art-upload-zone {
+      border: 2px dashed rgba(247,147,26,0.35);
+      border-radius: 10px;
+      padding: 24px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      color: rgba(255,255,255,0.45);
+      font-size: 0.83rem;
+      position: relative;
+    }
+    .art-upload-zone:hover,
+    .art-upload-zone.drag-over {
+      border-color: rgba(247,147,26,0.7);
+      background: rgba(247,147,26,0.05);
+      color: rgba(255,255,255,0.7);
+    }
+    .art-upload-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+      font-size: 0; /* suppress IE tooltip */
+    }
+    .art-upload-icon  { font-size: 1.8rem; margin-bottom: 8px; pointer-events: none; }
+    .art-upload-label { pointer-events: none; }
+    .art-upload-label strong { color: #f7931a; }
+    .art-upload-hint  {
+      font-size: 0.71rem;
+      color: rgba(255,255,255,0.28);
+      margin-top: 5px;
+      pointer-events: none;
+    }
+
+    /* preview shown after image selected */
+    .art-img-preview-wrap {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+      margin-top: 10px;
+    }
+    .art-img-preview {
+      display: block;
+      max-width: 100%;
+      max-height: 200px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    .art-img-remove {
+      position: absolute;
+      top: -9px;
+      right: -9px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgba(255,82,82,0.9);
+      border: none;
+      color: #fff;
+      font-size: 0.72rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      padding: 0;
+    }
+    .art-img-remove:hover { background: #ff5252; }
+    .art-img-info {
+      font-size: 0.71rem;
+      color: rgba(255,255,255,0.38);
+      margin-top: 6px;
+    }
+
+    /* image shown inside article cards */
+    .art-card-img {
+      padding: 0 24px 14px;
+    }
+    .art-card-img img {
+      display: block;
+      max-width: 100%;
+      max-height: 300px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .no-articles {
+      text-align: center;
+      color: rgba(255,255,255,0.35);
+      font-size: 0.9rem;
+      padding: 40px 0;
+    }
+
+    /* ── Like button ─────────────────────────────── */
+    .like-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: rgba(255,255,255,0.55);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s, border-color 0.2s;
+      font-family: inherit;
+    }
+    .like-btn:hover   { background: rgba(0,230,118,0.1); border-color: rgba(0,230,118,0.3); color: #00e676; }
+    .like-btn.liked   { background: rgba(0,230,118,0.14); border-color: rgba(0,230,118,0.4); color: #00e676; cursor: default; }
+
+    /* ── Edit / Delete author buttons ────────────── */
+    .art-author-actions { display: flex; gap: 6px; }
+
+    .edit-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.16);
+      color: rgba(255,255,255,0.6);
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+      font-family: inherit;
+    }
+    .edit-btn:hover { background: rgba(255,255,255,0.13); color: #fff; }
+
+    .delete-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255,23,68,0.07);
+      border: 1px solid rgba(255,23,68,0.22);
+      color: rgba(255,100,100,0.8);
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+      font-family: inherit;
+    }
+    .delete-btn:hover { background: rgba(255,23,68,0.18); color: #ff6b6b; }
+
+    /* ── Comments section ─────────────────────────── */
+    .comments-section {
+      border-top: 1px solid rgba(255,255,255,0.07);
+      padding: 14px 24px 20px;
+    }
+
+    .comments-toggle-btn {
+      background: none;
+      border: none;
+      color: rgba(255,255,255,0.42);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0;
+      font-family: inherit;
+      transition: color 0.2s;
+    }
+    .comments-toggle-btn:hover { color: rgba(255,255,255,0.72); }
+
+    .comments-inner { margin-top: 14px; }
+
+    .comment-item {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 8px;
+    }
+    .comment-item:last-child { margin-bottom: 0; }
+
+    .comment-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+    .comment-name { font-size: 0.78rem; font-weight: 700; color: #f7931a; }
+    .comment-time { font-size: 0.7rem; color: rgba(255,255,255,0.3); }
+    .comment-text {
+      font-size: 0.84rem;
+      color: rgba(255,255,255,0.7);
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .comment-form {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .comment-form input,
+    .comment-form textarea {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.13);
+      border-radius: 8px;
+      color: #fff;
+      font-size: 0.83rem;
+      font-family: inherit;
+      padding: 9px 12px;
+      outline: none;
+      transition: border-color 0.2s;
+      resize: vertical;
+    }
+    .comment-form input::placeholder,
+    .comment-form textarea::placeholder { color: rgba(255,255,255,0.28); }
+    .comment-form input:focus,
+    .comment-form textarea:focus { border-color: rgba(247,147,26,0.5); }
+    .comment-form textarea { min-height: 64px; }
+
+    .comment-submit-btn {
+      align-self: flex-start;
+      background: rgba(247,147,26,0.11);
+      border: 1px solid rgba(247,147,26,0.32);
+      color: #f7931a;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 7px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s;
+      font-family: inherit;
+    }
+    .comment-submit-btn:hover { background: rgba(247,147,26,0.22); }
+
+    .no-comments {
+      font-size: 0.8rem;
+      color: rgba(255,255,255,0.3);
+      padding: 6px 0 4px;
+    }
+
+    /* ── Confirm delete dialog ───────────────────── */
+    .confirm-dialog-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.72);
+      backdrop-filter: blur(5px);
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .confirm-dialog {
+      background: #111;
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 16px;
+      padding: 30px 34px;
+      max-width: 360px;
+      width: 90%;
+      text-align: center;
+    }
+    .confirm-dialog h3 { font-size: 1.05rem; font-weight: 700; color: #fff; margin-bottom: 10px; }
+    .confirm-dialog p  { font-size: 0.87rem; color: rgba(255,255,255,0.5); line-height: 1.5; margin-bottom: 24px; }
+    .confirm-dialog-actions { display: flex; gap: 10px; justify-content: center; }
+    .confirm-cancel-btn {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: rgba(255,255,255,0.65);
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 9px 22px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.2s;
+    }
+    .confirm-cancel-btn:hover { background: rgba(255,255,255,0.14); }
+    .confirm-delete-btn {
+      background: rgba(255,23,68,0.14);
+      border: 1px solid rgba(255,23,68,0.38);
+      color: #ff6b6b;
+      font-size: 0.88rem;
+      font-weight: 700;
+      padding: 9px 22px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.2s;
+    }
+    .confirm-delete-btn:hover { background: rgba(255,23,68,0.28); }
+
+    /* ── Wallet-required inline gate ─────────────── */
+    .interaction-gate-msg {
+      margin: 0 24px 12px;
+      padding: 10px 14px;
+      background: rgba(247,147,26,0.08);
+      border: 1px solid rgba(247,147,26,0.25);
+      border-radius: 9px;
+      color: #f7931a;
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    /* locked author field */
+    #artAuthor[readonly] {
+      background: rgba(247,147,26,0.06);
+      border-color: rgba(247,147,26,0.3);
+      color: #f7931a;
+      cursor: not-allowed;
+    }
+
+    /* edit mode banner */
+    .art-edit-mode-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(247,147,26,0.1);
+      border: 1px solid rgba(247,147,26,0.3);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      font-size: 0.84rem;
+      color: #f7931a;
+      font-weight: 600;
+    }
+    .art-cancel-edit-btn {
+      background: none;
+      border: 1px solid rgba(247,147,26,0.4);
+      color: #f7931a;
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+    .art-cancel-edit-btn:hover { background: rgba(247,147,26,0.15); }
+
+    /* ══ Memes Tab ══════════════════════════════════ */
+    .meme-tab-wrap { display: flex; flex-direction: column; gap: 24px; }
+
+    /* ── Upload card ─────────────────────────────── */
+    .meme-upload-card {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 18px;
+      padding: 24px 26px;
+    }
+
+    .meme-upload-zone {
+      border: 2px dashed rgba(247,147,26,0.35);
+      border-radius: 10px;
+      padding: 30px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      color: rgba(255,255,255,0.45);
+      font-size: 0.83rem;
+      position: relative;
+      margin-bottom: 12px;
+    }
+    .meme-upload-zone:hover,
+    .meme-upload-zone.drag-over {
+      border-color: rgba(247,147,26,0.7);
+      background: rgba(247,147,26,0.05);
+      color: rgba(255,255,255,0.7);
+    }
+    .meme-upload-zone input[type="file"] {
+      position: absolute; inset: 0; opacity: 0;
+      cursor: pointer; width: 100%; height: 100%; font-size: 0;
+    }
+    .meme-upload-icon  { font-size: 2rem; margin-bottom: 8px; pointer-events: none; }
+    .meme-upload-label { pointer-events: none; }
+    .meme-upload-label strong { color: #f7931a; }
+    .meme-upload-hint  { font-size: 0.71rem; color: rgba(255,255,255,0.28); margin-top: 5px; pointer-events: none; }
+
+    .meme-preview-wrap {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+      margin-bottom: 12px;
+    }
+    .meme-preview-img {
+      display: block;
+      max-width: 100%;
+      max-height: 240px;
+      border-radius: 10px;
+      object-fit: contain;
+      border: 1px solid rgba(255,255,255,0.1);
+      margin: 0 auto;
+    }
+    .meme-preview-remove {
+      position: absolute; top: -9px; right: -9px;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: rgba(255,82,82,0.9); border: none;
+      color: #fff; font-size: 0.72rem; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .meme-preview-remove:hover { background: #ff5252; }
+
+    .meme-caption-input {
+      width: 100%;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 10px;
+      color: #fff; font-size: 0.9rem; font-family: inherit;
+      padding: 11px 14px; outline: none;
+      transition: border-color 0.2s;
+      margin-bottom: 12px; display: block;
+    }
+    .meme-caption-input::placeholder { color: rgba(255,255,255,0.28); }
+    .meme-caption-input:focus { border-color: #f7931a; }
+
+    .meme-post-btn {
+      background: rgba(247,147,26,0.15);
+      border: 1px solid rgba(247,147,26,0.4);
+      color: #f7931a; font-size: 0.9rem; font-weight: 700;
+      padding: 11px 26px; border-radius: 10px; cursor: pointer;
+      transition: background 0.2s; font-family: inherit;
+    }
+    .meme-post-btn:hover { background: rgba(247,147,26,0.26); }
+
+    #memeFeedback { margin-top: 10px; font-size: 0.84rem; min-height: 22px; }
+
+    /* ── Gallery ─────────────────────────────────── */
+    .meme-gallery-section {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 18px;
+      padding: 22px 24px;
+    }
+    .meme-gallery-header {
+      font-size: 0.7rem; font-weight: 700;
+      letter-spacing: 0.13em; text-transform: uppercase;
+      color: rgba(255,255,255,0.4); margin-bottom: 18px;
+    }
+
+    .meme-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .meme-card {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 14px; overflow: hidden;
+      transition: border-color 0.2s, transform 0.15s;
+      display: flex; flex-direction: column;
+    }
+    .meme-card:hover { border-color: rgba(247,147,26,0.35); transform: translateY(-2px); }
+
+    .meme-img-wrap {
+      width: 100%; aspect-ratio: 1 / 1;
+      overflow: hidden; background: rgba(0,0,0,0.3); flex-shrink: 0;
+    }
+    .meme-card-img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+      transition: transform 0.3s ease;
+    }
+    .meme-card:hover .meme-card-img { transform: scale(1.04); }
+
+    .meme-card-body {
+      padding: 12px 13px 13px;
+      display: flex; flex-direction: column; flex: 1;
+    }
+    .meme-card-caption {
+      font-size: 0.83rem; font-weight: 600;
+      color: rgba(255,255,255,0.85);
+      margin-bottom: 7px; line-height: 1.35; word-break: break-word;
+    }
+    .meme-card-meta {
+      display: flex; align-items: center; gap: 5px;
+      font-size: 0.68rem; color: rgba(255,255,255,0.35);
+      margin-bottom: 10px; flex-wrap: wrap;
+    }
+    .meme-uploader-addr { font-family: 'Courier New', monospace; color: #f7931a; font-size: 0.67rem; }
+
+    .meme-card-actions {
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: auto;
+    }
+    .meme-like-btn {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
+      color: rgba(255,255,255,0.55); font-size: 0.74rem; font-weight: 600;
+      padding: 5px 10px; border-radius: 7px; cursor: pointer; font-family: inherit;
+      transition: background 0.2s, color 0.2s, border-color 0.2s;
+    }
+    .meme-like-btn:hover { background: rgba(0,230,118,0.1); color: #00e676; border-color: rgba(0,230,118,0.3); }
+    .meme-like-btn.liked { background: rgba(0,230,118,0.14); color: #00e676; border-color: rgba(0,230,118,0.4); cursor: default; }
+
+    .meme-comment-btn {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: none; border: 1px solid rgba(255,255,255,0.12);
+      color: rgba(255,255,255,0.45); font-size: 0.74rem; font-weight: 600;
+      padding: 5px 10px; border-radius: 7px; cursor: pointer; font-family: inherit;
+      transition: color 0.2s, border-color 0.2s;
+    }
+    .meme-comment-btn:hover { color: rgba(255,255,255,0.8); border-color: rgba(255,255,255,0.25); }
+
+    .meme-delete-btn {
+      display: inline-flex; align-items: center;
+      background: rgba(255,23,68,0.07); border: 1px solid rgba(255,23,68,0.2);
+      color: rgba(255,100,100,0.7); font-size: 0.72rem; font-weight: 600;
+      padding: 5px 9px; border-radius: 7px; cursor: pointer; font-family: inherit;
+      margin-left: auto; transition: background 0.2s, color 0.2s;
+    }
+    .meme-delete-btn:hover { background: rgba(255,23,68,0.18); color: #ff6b6b; }
+
+    /* ── Meme comments ───────────────────────────── */
+    .meme-comments-wrap {
+      margin-top: 10px;
+      border-top: 1px solid rgba(255,255,255,0.07);
+      padding-top: 10px;
+    }
+    .meme-cmt-item {
+      background: rgba(255,255,255,0.04); border-radius: 8px;
+      padding: 7px 10px; margin-bottom: 6px; font-size: 0.78rem;
+    }
+    .meme-cmt-item:last-child { margin-bottom: 0; }
+    .meme-cmt-header { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+    .meme-cmt-name   { font-family: 'Courier New', monospace; font-size: 0.68rem; color: #f7931a; font-weight: 700; }
+    .meme-cmt-time   { font-size: 0.64rem; color: rgba(255,255,255,0.28); }
+    .meme-cmt-text   { color: rgba(255,255,255,0.7); line-height: 1.45; word-break: break-word; }
+
+    .meme-cmt-form { display: flex; gap: 6px; margin-top: 8px; }
+    .meme-cmt-textarea {
+      flex: 1; background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.13); border-radius: 7px;
+      color: #fff; font-size: 0.8rem; font-family: inherit;
+      padding: 7px 10px; outline: none; resize: none;
+      transition: border-color 0.2s; min-height: 46px;
+    }
+    .meme-cmt-textarea::placeholder { color: rgba(255,255,255,0.28); }
+    .meme-cmt-textarea:focus { border-color: rgba(247,147,26,0.45); }
+    .meme-cmt-post-btn {
+      align-self: flex-end;
+      background: rgba(247,147,26,0.12); border: 1px solid rgba(247,147,26,0.32);
+      color: #f7931a; font-size: 0.75rem; font-weight: 700;
+      padding: 7px 12px; border-radius: 7px; cursor: pointer;
+      font-family: inherit; white-space: nowrap; transition: background 0.2s;
+    }
+    .meme-cmt-post-btn:hover { background: rgba(247,147,26,0.22); }
+
+    .meme-no-cmt { font-size: 0.74rem; color: rgba(255,255,255,0.3); padding: 4px 0; }
+
+    /* ── Meme wallet gate ────────────────────────── */
+    .meme-gate-msg {
+      font-size: 0.77rem; font-weight: 600; color: #f7931a;
+      text-align: center; padding: 7px 10px;
+      background: rgba(247,147,26,0.08); border: 1px solid rgba(247,147,26,0.22);
+      border-radius: 7px; margin-top: 8px;
+    }
+
+    .meme-gallery-empty {
+      text-align: center; color: rgba(255,255,255,0.3);
+      font-size: 0.9rem; padding: 48px 0;
+    }
+
+    @media (max-width: 880px) { .meme-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 520px) { .meme-grid { grid-template-columns: 1fr; } }
+
+    /* ── Memes standalone page ─────────────────── */
+    #page-memes { width: 100%; flex: 1; }
+    .meme-page-wrap {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 36px 24px 60px;
+    }
+
+    .meme-page-layout {
+      display: grid;
+      grid-template-columns: 1fr 280px;
+      gap: 24px;
+      align-items: start;
+    }
+
+    /* ── Meme Leaderboard card ───────────────────── */
+    .meme-lb-card {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 18px;
+      padding: 20px 22px;
+      position: sticky;
+      top: 72px;
+    }
+    .meme-lb-card-header {
+      font-size: 0.7rem; font-weight: 700;
+      letter-spacing: 0.13em; text-transform: uppercase;
+      color: rgba(255,255,255,0.4); margin-bottom: 14px;
+    }
+    .meme-lb-row {
+      display: flex; align-items: center; gap: 9px;
+      padding: 9px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.82rem;
+    }
+    .meme-lb-row:last-child { border-bottom: none; }
+    .meme-lb-rank {
+      width: 22px; text-align: center; flex-shrink: 0;
+      font-weight: 800; color: rgba(255,255,255,0.25); font-size: 0.75rem;
+    }
+    .meme-lb-rank.gold   { color: #FFD700; }
+    .meme-lb-rank.silver { color: #C0C0C0; }
+    .meme-lb-rank.bronze { color: #CD7F32; }
+    .meme-lb-info { flex: 1; min-width: 0; }
+    .meme-lb-addr {
+      font-family: 'Courier New', monospace;
+      color: #f7931a; font-size: 0.69rem;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .meme-lb-likes { font-size: 0.66rem; color: rgba(255,255,255,0.3); }
+    .meme-lb-badge {
+      background: rgba(247,147,26,0.12); border: 1px solid rgba(247,147,26,0.3);
+      color: #f7931a; font-size: 0.7rem; font-weight: 700;
+      padding: 2px 8px; border-radius: 20px; white-space: nowrap; flex-shrink: 0;
+    }
+    .meme-lb-empty { font-size: 0.82rem; color: rgba(255,255,255,0.3); padding: 8px 0; }
+
+    /* ── Rate-limit notice ───────────────────────── */
+    .meme-rate-msg {
+      font-size: 0.84rem; color: #ff7043;
+      background: rgba(255,112,67,0.08); border: 1px solid rgba(255,112,67,0.22);
+      border-radius: 8px; padding: 10px 14px; margin-top: 10px;
+    }
+
+    @media (max-width: 860px) {
+      .meme-page-layout { grid-template-columns: 1fr; }
+      .meme-lb-card { position: static; }
+    }
+
+    /* ── Responsive: stack columns on mobile ─────── */
+    @media (max-width: 720px) {
+      .art-write-layout { grid-template-columns: 1fr; }
+      .art-tab-btn { font-size: 0.82rem; padding: 9px 14px 12px; }
+    }
+
+    /* ── Responsive tweaks ───────────────────── */
+    @media (max-width: 480px) {
+      .stats-row  { gap: 10px; }
+      .stat-card  { min-width: 100px; padding: 10px 14px; }
+      .chart-wrapper { padding: 16px 14px 12px; }
+    }
+
+    @media (max-width: 1080px) {
+      #page-home { flex-direction: column; align-items: center; gap: 0; }
+      .news-panel {
+        width: 100%;
+        max-width: 860px;
+        max-height: 420px;
+        position: static;
+        margin-bottom: 24px;
+        order: 10;
+      }
+    }
+
+    /* ── Site footer ─────────────────────────────── */
+    .site-footer {
+      width: 100%;
+      background: #000;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      padding: 22px 24px 62px; /* 62px bottom clears the 44px fixed ticker */
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .site-footer-inner {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .footer-logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(247,147,26,0.10);
+      border: 1px solid rgba(247,147,26,0.28);
+      border-radius: 20px;
+      padding: 4px 12px 4px 8px;
+    }
+    .footer-logo-icon {
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #f7931a 0%, #e07b00 100%);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.6rem; font-weight: 900; color: #000;
+      flex-shrink: 0;
+    }
+    .footer-logo-text {
+      font-size: 0.7rem; font-weight: 900;
+      letter-spacing: 0.1em; color: #f7931a;
+    }
+    .footer-sep {
+      width: 3px; height: 3px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.15);
+      flex-shrink: 0;
+    }
+    .footer-powered {
+      font-size: 0.65rem; font-weight: 700;
+      letter-spacing: 0.18em; text-transform: uppercase;
+      color: rgba(247,147,26,0.45);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ── Top Navigation ─────────────────────── -->
+  <nav class="top-nav">
+    <span class="nav-brand">BlockMinds</span>
+    <div class="nav-links">
+      <a class="nav-link active" data-page="home" href="#home">Home</a>
+      <a class="nav-link" data-page="articles" href="#articles">Articles</a>
+      <a class="nav-link" data-page="memes" href="#memes">🎭 Memes</a>
+    </div>
+
+    <!-- React mounts WalletButton here via src/main.tsx -->
+    <div id="wallet-root"></div>
+  </nav>
+
+  <!-- Loading / Error overlay -->
+  <div class="overlay" id="overlay">
+    <div class="spinner" id="spinner"></div>
+    <div id="overlayMsg">Fetching Bitcoin data…</div>
+    <div class="error-msg" id="errorMsg" style="display:none"></div>
+    <button class="retry-btn" id="retryBtn" style="display:none" onclick="loadData()">Try Again</button>
+  </div>
+
+  <!-- ══ HOME PAGE ════════════════════════════ -->
+  <section id="page-home">
+
+  <!-- ── Main column ────────────────────────── -->
+  <div class="main-col">
+
+  <div class="header">
+    <div class="logo">BlockMinds</div>
+  </div>
+
+  <div class="price-block">
+    <div class="price-usd neutral" id="priceDisplay">--</div>
+    <div class="change-row">
+      <span class="badge neutral" id="changeBadge">
+        <span class="arrow" id="changeArrow">●</span>
+        <span id="changePct">--%</span>
+      </span>
+      <span class="abs-change" id="changeAbs">24 h change</span>
+    </div>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-label">Avg Price (24h)</div>
+      <div class="stat-value" id="statMktCap">--</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">24 h Volume</div>
+      <div class="stat-value" id="statVol">--</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">24 h High</div>
+      <div class="stat-value" id="statHigh">--</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">24 h Low</div>
+      <div class="stat-value" id="statLow">--</div>
+    </div>
+  </div>
+
+  <div class="chart-wrapper">
+    <div class="chart-header">
+      <div class="chart-title">BTC / USDT</div>
+      <div id="chartOhlc" class="chart-ohlc"></div>
+      <div class="range-pills">
+        <button class="range-pill active" data-days="1">1D · 1m</button>
+        <button class="range-pill" data-days="7">7D · 1h</button>
+        <button class="range-pill" data-days="30">30D · 4h</button>
+      </div>
+    </div>
+    <div id="priceChart"></div>
+  </div>
+
+  <!-- ── Wallet Balance Checker ────────────── -->
+  <div class="wallet-checker">
+    <div class="wallet-checker-title">Wallet Balance Checker</div>
+    <div class="wallet-input-row">
+      <input type="text" class="wallet-input" id="walletInput"
+             placeholder="Enter Bitcoin / OP_NET address (bc1q… tb1p… 1… 3…)"
+             spellcheck="false" autocomplete="off" autocorrect="off">
+      <button class="wallet-btn" id="walletBtn" onclick="checkWalletBalance()">
+        Check Balance
+      </button>
+    </div>
+    <div class="wallet-loading" id="walletLoading">
+      <div class="wallet-spinner"></div>
+      <span>Fetching balance…</span>
+    </div>
+    <div class="wallet-error" id="walletError"></div>
+    <div class="wallet-result" id="walletResult">
+      <div class="wallet-result-grid">
+        <div class="wallet-result-item">
+          <div class="wallet-result-label">Address</div>
+          <div class="wallet-result-value addr" id="walletAddr">--</div>
+        </div>
+        <div class="wallet-result-item">
+          <div class="wallet-result-label">BTC Balance</div>
+          <div class="wallet-result-value btc-val" id="walletBtc">--</div>
+        </div>
+        <div class="wallet-result-item">
+          <div class="wallet-result-label">USD Value</div>
+          <div class="wallet-result-value usd-val" id="walletUsd">--</div>
+        </div>
+      </div>
+      <div class="wallet-source" id="walletSource"></div>
+    </div>
+  </div>
+
+  <!-- ── Transaction History ───────────────── -->
+  <div class="tx-history-wrap" id="txHistoryWrap" style="display:none">
+    <div class="tx-history-card">
+      <div class="tx-history-header">
+        <span class="tx-history-title">Transaction History</span>
+        <span class="tx-history-addr" id="txHistoryAddr"></span>
+      </div>
+      <div class="tx-loading" id="txLoading" style="display:none">
+        <div class="tx-spinner"></div>
+        <span>Fetching transactions…</span>
+      </div>
+      <div id="txTableWrap"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="refresh-btn" id="refreshBtn" onclick="loadData()">
+      <span class="icon">&#8635;</span>
+      Refresh
+    </button>
+    <span class="last-updated" id="lastUpdated"></span>
+  </div>
+
+  <!-- ── Three widget cards ─────────────────── -->
+  <div class="widgets-row">
+
+    <!-- BTC / USD Converter -->
+    <div class="widget-card">
+      <div class="widget-title">Converter</div>
+      <div class="conv-field">
+        <label>BTC</label>
+        <input type="number" id="convBtc" placeholder="0.00000000" step="any" min="0">
+      </div>
+      <div class="conv-divider">⇅</div>
+      <div class="conv-field">
+        <label>USD</label>
+        <input type="number" id="convUsd" placeholder="0.00" step="any" min="0">
+      </div>
+      <div class="conv-rate" id="convRate">1 BTC = loading…</div>
+    </div>
+
+    <!-- Fear & Greed Index -->
+    <div class="widget-card">
+      <div class="widget-title">Fear &amp; Greed Index</div>
+      <div class="fng-gauge-wrap">
+        <svg class="fng-gauge" viewBox="0 0 200 115" aria-label="Fear and Greed gauge">
+          <!-- Background arc (full semicircle) -->
+          <path d="M 12 108 A 88 88 0 0 1 188 108"
+                fill="none" stroke="rgba(255,255,255,0.08)"
+                stroke-width="14" stroke-linecap="round"/>
+          <!-- Value arc -->
+          <path class="fng-arc-fill" id="fngArcFill"
+                d="M 12 108 A 88 88 0 0 1 188 108"
+                fill="none" stroke="rgba(255,255,255,0.2)"
+                stroke-width="14" stroke-linecap="round"
+                stroke-dasharray="276.5" stroke-dashoffset="276.5"/>
+          <!-- Score number -->
+          <text id="fngScore" x="100" y="94"
+                text-anchor="middle" dominant-baseline="middle"
+                font-size="36" font-weight="800" fill="#fff">--</text>
+        </svg>
+        <div class="fng-label" id="fngLabel">Loading…</div>
+      </div>
+    </div>
+
+    <!-- Next Halving Countdown -->
+    <div class="widget-card">
+      <div class="widget-title">Next Halving</div>
+      <div class="halving-units">
+        <div class="halving-unit">
+          <span class="halving-num" id="halvDays">--</span>
+          <span class="halving-unit-label">Days</span>
+        </div>
+        <div class="halving-sep">:</div>
+        <div class="halving-unit">
+          <span class="halving-num" id="halvHours">--</span>
+          <span class="halving-unit-label">Hours</span>
+        </div>
+        <div class="halving-sep">:</div>
+        <div class="halving-unit">
+          <span class="halving-num" id="halvMins">--</span>
+          <span class="halving-unit-label">Min</span>
+        </div>
+        <div class="halving-sep">:</div>
+        <div class="halving-unit">
+          <span class="halving-num" id="halvSecs">--</span>
+          <span class="halving-unit-label">Sec</span>
+        </div>
+      </div>
+      <div class="halving-info">Est. Block 1,050,000 · ~Apr 2028</div>
+    </div>
+
+  </div><!-- end .widgets-row -->
+
+  <!-- ── Bitcoin Expert Analysis ───────────────── -->
+  <section class="analyst-section">
+    <h2 class="analyst-section-title">Bitcoin Expert Analysis</h2>
+    <div class="analyst-grid">
+
+      <!-- Michael Saylor — Bullish -->
+      <div class="analyst-card bullish" id="analyst-saylor">
+        <div class="analyst-avatar av-saylor" aria-hidden="true">MS</div>
+        <div class="analyst-name">Michael Saylor</div>
+        <div class="analyst-title">MicroStrategy CEO</div>
+        <span class="analyst-badge bull">&#9650; Bullish</span>
+        <div class="analyst-prediction">$500K – $1M by 2030</div>
+        <svg class="analyst-sparkline" viewBox="0 0 120 40" aria-hidden="true">
+          <polyline
+            points="0,36 15,32 30,28 45,22 60,18 75,14 90,8 105,5 120,2"
+            fill="none" stroke="#00e676" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <p class="analyst-summary">
+          Bitcoin is digital gold — the hardest asset ever created. Institutions are buying and won't stop.
+        </p>
+        <div class="analyst-full" id="analyst-saylor-full">
+          <p>
+            Michael Saylor believes Bitcoin is the apex store of value, calling it "a bank in cyberspace, run by incorruptible software."
+            MicroStrategy has accumulated over 200,000 BTC on its balance sheet, treating each purchase as a capital allocation decision.
+            Saylor's thesis: every major institution, sovereign fund, and corporation will eventually hold Bitcoin as treasury reserve.
+            He projects a price of $500,000 to $1 million by 2030 as adoption moves from retail to institutions to nation-states.
+            Key catalysts he cites: spot ETF approvals, halving cycles, dollar debasement, and the 21-million hard cap.
+          </p>
+        </div>
+        <button class="analyst-expand-btn" onclick="toggleAnalyst('saylor')">Read more &#9660;</button>
+      </div>
+
+      <!-- Peter Schiff — Bearish -->
+      <div class="analyst-card bearish" id="analyst-schiff">
+        <div class="analyst-avatar av-schiff" aria-hidden="true">PS</div>
+        <div class="analyst-name">Peter Schiff</div>
+        <div class="analyst-title">Euro Pacific Capital CEO</div>
+        <span class="analyst-badge bear">&#9660; Bearish</span>
+        <div class="analyst-prediction">$10K – $20K correction ahead</div>
+        <svg class="analyst-sparkline" viewBox="0 0 120 40" aria-hidden="true">
+          <polyline
+            points="0,4 15,8 30,10 45,14 60,20 75,24 90,30 105,34 120,38"
+            fill="none" stroke="#ff5252" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <p class="analyst-summary">
+          Bitcoin has no intrinsic value, no yield, and no productive utility. It's a speculative bubble driven by hype.
+        </p>
+        <div class="analyst-full" id="analyst-schiff-full">
+          <p>
+            Peter Schiff is one of Bitcoin's most prominent critics, arguing it cannot function as real money because it lacks intrinsic value.
+            Unlike gold, which has industrial uses and 5,000 years of monetary history, Bitcoin is purely narrative-driven speculation.
+            Schiff contends that the US dollar, gold, and productive assets will outlast the "crypto mania."
+            He warns that as interest rates remain elevated, speculative assets like Bitcoin face sustained selling pressure.
+            His price target: a return to the $10,000–$20,000 range as the bubble deflates and retail investors exit.
+          </p>
+        </div>
+        <button class="analyst-expand-btn" onclick="toggleAnalyst('schiff')">Read more &#9660;</button>
+      </div>
+
+      <!-- Cathie Wood — Bullish -->
+      <div class="analyst-card bullish" id="analyst-wood">
+        <div class="analyst-avatar av-wood" aria-hidden="true">CW</div>
+        <div class="analyst-name">Cathie Wood</div>
+        <div class="analyst-title">ARK Invest CEO</div>
+        <span class="analyst-badge bull">&#9650; Bullish</span>
+        <div class="analyst-prediction">$1.5M+ by 2030</div>
+        <svg class="analyst-sparkline" viewBox="0 0 120 40" aria-hidden="true">
+          <polyline
+            points="0,34 15,30 30,26 45,20 60,16 75,10 90,7 105,4 120,1"
+            fill="none" stroke="#00e676" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <p class="analyst-summary">
+          Bitcoin is the greatest monetary innovation in history. Institutional adoption and AI integration will drive it to $1.5M.
+        </p>
+        <div class="analyst-full" id="analyst-wood-full">
+          <p>
+            Cathie Wood and ARK Invest set the most aggressive Bitcoin price target in the industry: $1.5 million per coin by 2030.
+            ARK's bull case assumes institutional allocation of 5% of portfolios into Bitcoin, nation-state reserve adoption, and growing DeFi/L2 activity.
+            Wood argues that Bitcoin's fixed supply combined with exponentially rising demand creates a historically unprecedented price trajectory.
+            ARK also highlights the convergence of AI and blockchain — autonomous AI agents using Bitcoin for machine-to-machine payments.
+            The bear case scenario from ARK still implies $250,000, underscoring their conviction even in a pessimistic environment.
+          </p>
+        </div>
+        <button class="analyst-expand-btn" onclick="toggleAnalyst('wood')">Read more &#9660;</button>
+      </div>
+
+    </div>
+  </section>
+
+  </div><!-- end .main-col -->
+
+  <!-- ── News Panel ─────────────────────────── -->
+  <div class="news-panel">
+    <div class="news-panel-header">
+      <span class="news-panel-title">Latest News</span>
+      <span class="news-live-dot"></span>
+    </div>
+    <div class="news-list" id="newsList">
+      <div class="news-status">Loading news…</div>
+    </div>
+  </div>
+
+  </section><!-- end #page-home -->
+
+  <!-- ══ ARTICLES PAGE ════════════════════════ -->
+  <section id="page-articles" style="display:none">
+    <div class="articles-page-wrap">
+      <h1 class="page-title-3d">Articles</h1>
+
+      <!-- Tab navigation -->
+      <div class="art-tabs">
+        <button class="art-tab-btn active" id="artTab-write" onclick="switchArticleTab('write')">✍️ Write &amp; Leaderboard</button>
+        <button class="art-tab-btn"        id="artTab-read"  onclick="switchArticleTab('read')">📖 Read Articles</button>
+      </div>
+
+      <!-- TAB 1: Write & Leaderboard -->
+      <div id="artTabWrite" class="art-tab-panel">
+
+        <!-- Admin-only: pending claim requests (hidden for regular users) -->
+        <div class="admin-panel" id="adminClaimsPanel" style="display:none">
+          <div class="admin-panel-heading">
+            🔐 Reward Claim Requests
+            <span class="admin-badge">ADMIN</span>
+          </div>
+          <div id="adminClaimsList"></div>
+        </div>
+
+        <div class="art-write-layout">
+
+          <!-- Left: submission form -->
+          <div>
+            <div class="article-form-card">
+              <h2 class="section-heading" id="artFormHeading">✏️ Submit an Article</h2>
+              <div id="artEditBanner" class="art-edit-mode-banner" style="display:none"></div>
+              <div class="art-field">
+                <input id="artTitle" placeholder="Title" />
+              </div>
+              <div class="art-field">
+                <textarea id="artContent" placeholder="Share your thoughts on Bitcoin, OP_NET, the market…"></textarea>
+              </div>
+
+              <!-- Image upload -->
+              <div class="art-field">
+                <div class="art-upload-zone" id="artUploadZone">
+                  <input type="file" id="artImageInput" accept="image/jpeg,image/png,image/gif,image/webp">
+                  <div class="art-upload-icon">🖼️</div>
+                  <div class="art-upload-label">Drag &amp; drop an image, or <strong>click to browse</strong></div>
+                  <div class="art-upload-hint">JPG · PNG · GIF · WebP &nbsp;·&nbsp; max 5 MB &nbsp;·&nbsp; optional</div>
+                </div>
+                <div id="artImgPreviewArea" style="display:none; text-align:center">
+                  <div class="art-img-preview-wrap">
+                    <img id="artImgPreview" class="art-img-preview" src="" alt="Selected image preview">
+                    <button class="art-img-remove" onclick="removeArticleImage()" title="Remove image" type="button">✕</button>
+                  </div>
+                  <div class="art-img-info" id="artImgInfo"></div>
+                </div>
+              </div>
+
+              <div class="art-field">
+                <input id="artAuthor" placeholder="Display name (optional — defaults to Anonymous)" />
+              </div>
+              <div class="art-field">
+                <input id="artAddress" placeholder="Testnet address for tips (tb1p… or op1…)" />
+              </div>
+              <!-- Feature 2: reward incentive shown before publishing -->
+              <div class="art-reward-badge">🎁 Earn 0.000015 tBTC for publishing!</div>
+              <button onclick="submitArticle()" class="art-submit-btn">🚀 Publish Article</button>
+              <div id="artFeedback"></div>
+            </div>
+          </div>
+
+          <!-- Right: pending balance + author leaderboard -->
+          <div>
+            <!-- Pending Rewards (only visible when wallet connected) -->
+            <div class="pending-balance-card" id="pendingBalanceCard" style="display:none">
+              <div class="pending-balance-label">💰 Your Pending Rewards</div>
+              <div class="pending-balance-amount" id="pendingBalanceAmount">0.000000 tBTC</div>
+              <div class="pending-balance-detail" id="pendingBalanceDetail"></div>
+              <!-- Action area: claim button / processing state / paid state -->
+              <div id="pendingBalanceAction"></div>
+            </div>
+
+            <div class="art-leaderboard-card">
+              <h2 class="section-heading">👑 Author Leaderboard</h2>
+              <div id="artLeaderboard">
+                <p class="no-articles">No articles yet — be the first!</p>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- TAB 2: Read Articles -->
+      <div id="artTabRead" class="art-tab-panel" style="display:none">
+        <div id="articlesList"></div>
+      </div>
+
+    </div>
+  </section><!-- end #page-articles -->
+
+  <!-- ══ MEMES PAGE ════════════════════════════ -->
+  <section id="page-memes" style="display:none">
+    <div class="meme-page-wrap">
+      <h1 class="page-title-3d">Memes</h1>
+
+      <!-- Sub-tab nav -->
+      <div class="art-tabs" style="margin-bottom:24px">
+        <button class="art-tab-btn active" id="memeTab-feed"   onclick="switchMemeTab('feed')">🖼️ Meme Feed</button>
+        <button class="art-tab-btn"        id="memeTab-submit" onclick="switchMemeTab('submit')">✍️ Submit a Meme</button>
+      </div>
+
+      <!-- SUB-TAB 1: Feed + Leaderboard -->
+      <div id="memeTabFeed">
+        <div class="meme-page-layout">
+
+          <!-- Left: gallery -->
+          <div class="meme-gallery-section">
+            <div class="meme-gallery-header">🖼️ Community Memes</div>
+            <div id="memeGallery">
+              <p class="meme-gallery-empty">No memes yet — be the first to upload!</p>
+            </div>
+          </div>
+
+          <!-- Right: leaderboard -->
+          <div class="meme-lb-card">
+            <div class="meme-lb-card-header">👑 Top Contributors</div>
+            <div id="memeLeaderboard">
+              <p class="meme-lb-empty">No memes yet.</p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- SUB-TAB 2: Submit a Meme -->
+      <div id="memeTabSubmit" style="display:none">
+        <div class="meme-upload-card" style="max-width:560px; margin:0 auto">
+          <h2 class="section-heading" style="margin-bottom:16px">🎭 Upload a Meme</h2>
+
+          <div id="memeUploadZone" class="meme-upload-zone">
+            <input type="file" id="memeImageInput" accept="image/jpeg,image/png,image/gif,image/webp">
+            <div class="meme-upload-icon">🖼️</div>
+            <div class="meme-upload-label">Drag &amp; drop, or <strong>click to browse</strong></div>
+            <div class="meme-upload-hint">JPG · PNG · GIF · WebP &nbsp;·&nbsp; max 10 MB &nbsp;·&nbsp; required</div>
+          </div>
+
+          <div id="memePreviewArea" style="display:none; text-align:center; margin-bottom:12px">
+            <div class="meme-preview-wrap">
+              <img id="memePreviewImg" class="meme-preview-img" src="" alt="Meme preview">
+              <button class="meme-preview-remove" onclick="removeMemeImage()" type="button" title="Remove">✕</button>
+            </div>
+          </div>
+
+          <input id="memeCaption" class="meme-caption-input" type="text" maxlength="140" placeholder="Caption (optional, max 140 chars)">
+          <button class="meme-post-btn" onclick="submitMeme()">🚀 Post Meme</button>
+          <div id="memeFeedback"></div>
+        </div>
+      </div>
+
+    </div>
+  </section><!-- end #page-memes -->
+
+  <!-- ── Site Footer ────────────────────────── -->
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <div class="footer-logo">
+        <div class="footer-logo-icon">⬡</div>
+        <span class="footer-logo-text">OP_NET</span>
+      </div>
+      <div class="footer-sep"></div>
+      <span class="footer-powered">Powered by OP_NET</span>
+    </div>
+  </footer>
+
+  <!-- Live ticker bar -->
+  <div class="ticker-bar">
+    <div class="ticker-label">
+      <span class="ticker-live-dot"></span>Live
+    </div>
+    <div class="ticker-scroll-area">
+      <div class="ticker-track" id="tickerTrack"></div>
+    </div>
+  </div>
+
+<script>
+  /* ── Routing ─────────────────────────────────── */
+  function showPage(id) {
+    document.getElementById('page-home').style.display     = id === 'home'     ? '' : 'none';
+    document.getElementById('page-articles').style.display = id === 'articles' ? '' : 'none';
+    document.getElementById('page-memes').style.display    = id === 'memes'    ? '' : 'none';
+    document.querySelectorAll('.nav-link').forEach(l =>
+      l.classList.toggle('active', l.dataset.page === id));
+    if (id === 'articles') { renderArticles(); renderLeaderboard(); renderPendingBalance(); renderAdminClaimsPanel(); prefillAuthorFromWallet(); }
+    if (id === 'memes')    { renderMemes(); renderMemeLeaderboard(); }
+  }
+
+  window.addEventListener('hashchange', () => {
+    const hash = location.hash.replace('#', '') || 'home';
+    showPage(hash);
+  });
+
+  /* Run routing on initial page load */
+  showPage(location.hash.replace('#', '') || 'home');
+
+  /* ── Admin wallet ───────────────────────────────── */
+  const ADMIN_WALLET = 'opt1p4h85jjjsp07kd6d2mmk6d6s5y4d79xsjfs7092ffzqslv2mel3hslzvcck';
+
+  /* ────────────────────────────────────────────────────────────────────
+   * ON-CHAIN CONFIG  ← paste your deployed contract address here after
+   *                    running: npm run build  (in BlockMindsContract/)
+   *                    then deploying with opnet-cli
+   * ──────────────────────────────────────────────────────────────────── */
+  const BLOCKMINDS_CONTRACT = 'opt1sqp8ttw3acwynhxwmk6vzg53elvv70ak9ky7ll4jk';
+  const OPNET_NETWORK       = 'testnet';               // 'testnet' or 'mainnet'
+
+  const _chainConfigured = BLOCKMINDS_CONTRACT !== 'YOUR_CONTRACT_ADDRESS';
+
+  /* ── On-chain helpers (opnet SDK loaded via Vite bundle) ────────────
+   * These are called from submitArticle() and _chainLoadArticles().
+   * The opnet npm package is available as window.__opnet (see txHistory.ts
+   * which registers helpers). We use the provider/contract pattern from docs.
+   * ──────────────────────────────────────────────────────────────────── */
+
+  /** Encode a JS string to Uint8Array (UTF-8) */
+  function _encStr(s) {
+    return new TextEncoder().encode(s);
+  }
+
+  /** Decode a DataView slice as UTF-8 string */
+  function _decStr(view, offset, len) {
+    return new TextDecoder().decode(new Uint8Array(view.buffer, offset, len));
+  }
+
+  /** Pack postArticle calldata: [titleLen u32][title][contentLen u32][content][authorLen u32][author] */
+  function _packArticleCalldata(title, content, author) {
+    const tBytes = _encStr(title.slice(0, 180));   // max 180 chars → ~200 bytes UTF-8
+    const cBytes = _encStr(content.slice(0, 600)); // max 600 chars → ~640 bytes UTF-8
+    const aBytes = _encStr((author || 'Anonymous').slice(0, 70));
+
+    const buf = new Uint8Array(4 + tBytes.length + 4 + cBytes.length + 4 + aBytes.length);
+    const dv  = new DataView(buf.buffer);
+    let off = 0;
+
+    dv.setUint32(off, tBytes.length, false); off += 4;
+    buf.set(tBytes, off);                    off += tBytes.length;
+
+    dv.setUint32(off, cBytes.length, false); off += 4;
+    buf.set(cBytes, off);                    off += cBytes.length;
+
+    dv.setUint32(off, aBytes.length, false); off += 4;
+    buf.set(aBytes, off);
+
+    return buf;
+  }
+
+  /** Unpack getArticle response bytes into a JS article object */
+  function _unpackArticle(index, bytes) {
+    const dv  = new DataView(bytes.buffer || bytes);
+    let off   = 0;
+
+    function readStr() {
+      const len = dv.getUint32(off, false); off += 4;
+      const str = new TextDecoder().decode(new Uint8Array(dv.buffer, off, len)); off += len;
+      return str;
+    }
+
+    const title   = readStr();
+    const content = readStr();
+    const author  = readStr();
+    const wallet  = readStr();
+    const tsBig   = dv.getBigUint64(off, false);
+    const timestamp = Number(tsBig);
+
+    return { id: String(index), title, content, author, authorAddress: '', walletAddress: wallet, image: null, timestamp };
+  }
+
+  /** Fetch all articles from the contract via opnet SDK (uses window.__opnetProvider) */
+  async function _chainLoadArticles() {
+    if (!_chainConfigured || !window.__opnetProvider) return false;
+    try {
+      const provider  = window.__opnetProvider;
+      const { getContract } = await import('/src/contractHelper.js').catch(() => null) || {};
+      if (!getContract) return false;
+
+      const contract  = getContract(BLOCKMINDS_CONTRACT, provider);
+
+      // 1. Get total count
+      const countSim = await contract.getArticleCount(0); // dummy=0
+      if (!countSim || countSim.error) return false;
+      const count = countSim.decoded?.count ?? 0;
+
+      // 2. Fetch each article
+      const articles = [];
+      for (let i = count - 1; i >= 0; i--) {
+        const sim = await contract.getArticle(i);
+        if (sim && !sim.error && sim.result) {
+          articles.push(_unpackArticle(i, sim.result));
+        }
+      }
+      _articlesCache = articles;
+      return true;
+    } catch (e) {
+      console.warn('[OnChain] load articles failed:', e.message);
+      return false;
+    }
+  }
+
+  /* ────────────────────────────────────────────────────────────────────
+   * SUPABASE CONFIG  ← replace these two values with your project's
+   *                    URL and anon/public key from:
+   *                    supabase.com → project → Settings → API
+   * ──────────────────────────────────────────────────────────────────── */
+  const SUPABASE_URL  = 'YOUR_SUPABASE_URL';   // e.g. https://xxxx.supabase.co
+  const SUPABASE_KEY  = 'YOUR_SUPABASE_ANON_KEY';
+
+  const _sbConfigured = SUPABASE_URL !== 'YOUR_SUPABASE_URL' && SUPABASE_KEY !== 'YOUR_SUPABASE_ANON_KEY';
+  const _sb = _sbConfigured
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+    : null;
+
+  /* Local in-memory caches — populated from Supabase (or localStorage fallback) */
+  let _articlesCache = [];
+  let _memesCache    = [];
+
+  /* Map a Supabase row → JS article object */
+  function _rowToArticle(r) {
+    return {
+      id:            r.id,
+      title:         r.title,
+      content:       r.content,
+      author:        r.author || 'Anonymous',
+      authorAddress: r.author_address || '',
+      walletAddress: r.wallet_address || '',
+      image:         r.image || null,
+      timestamp:     r.timestamp,
+      editedAt:      r.edited_at || null,
+    };
+  }
+
+  /* Map a JS article object → Supabase insert/upsert row */
+  function _articleToRow(a) {
+    return {
+      id:             a.id,
+      title:          a.title,
+      content:        a.content,
+      author:         a.author || 'Anonymous',
+      author_address: a.authorAddress || null,
+      wallet_address: a.walletAddress || null,
+      image:          a.image || null,
+      timestamp:      a.timestamp,
+      edited_at:      a.editedAt || null,
+    };
+  }
+
+  /* Map a Supabase row → JS meme object */
+  function _rowToMeme(r) {
+    return {
+      id:            r.id,
+      image:         r.image,
+      caption:       r.caption || '',
+      walletAddress: r.wallet_address || '',
+      timestamp:     r.timestamp,
+    };
+  }
+
+  /* Map a JS meme object → Supabase insert row */
+  function _memeToRow(m) {
+    return {
+      id:             m.id,
+      image:          m.image,
+      caption:        m.caption || '',
+      wallet_address: m.walletAddress || null,
+      timestamp:      m.timestamp,
+    };
+  }
+
+  /* Load articles — priority: on-chain → Supabase → localStorage */
+  async function _sbLoadArticles() {
+    /* 1. Try on-chain first (if contract is deployed + wallet connected) */
+    if (_chainConfigured) {
+      const ok = await _chainLoadArticles();
+      if (ok) return;
+    }
+
+    /* 2. Supabase fallback */
+    if (_sbConfigured) {
+      const { data, error } = await _sb.from('articles').select('*').order('timestamp', { ascending: false });
+      if (error) {
+        console.warn('[Supabase] articles load error:', error.message);
+      } else {
+        _articlesCache = (data || []).map(_rowToArticle);
+        return;
+      }
+    }
+
+    /* 3. localStorage last resort */
+    try { _articlesCache = JSON.parse(localStorage.getItem('opnet_articles') || '[]'); } catch { _articlesCache = []; }
+  }
+
+  /* Load memes from Supabase into cache (falls back to localStorage) */
+  async function _sbLoadMemes() {
+    if (!_sbConfigured) {
+      try { _memesCache = JSON.parse(localStorage.getItem('opnet_memes') || '[]'); } catch { _memesCache = []; }
+      return;
+    }
+    const { data, error } = await _sb.from('memes').select('*').order('timestamp', { ascending: false });
+    if (error) {
+      console.warn('[Supabase] memes load error:', error.message);
+      try { _memesCache = JSON.parse(localStorage.getItem('opnet_memes') || '[]'); } catch { _memesCache = []; }
+    } else {
+      _memesCache = (data || []).map(_rowToMeme);
+    }
+  }
+
+  /* Show a one-time setup banner if Supabase isn't configured yet */
+  function _maybeShowSetupBanner() {
+    if (_sbConfigured) return;
+    const existing = document.getElementById('sb-setup-banner');
+    if (existing) return;
+    const banner = document.createElement('div');
+    banner.id = 'sb-setup-banner';
+    banner.style.cssText = [
+      'position:fixed;bottom:16px;right:16px;z-index:9999',
+      'background:#1a1a2e;border:1px solid #f7931a;border-radius:12px',
+      'padding:14px 18px;max-width:340px;font-size:0.8rem;color:#fff',
+      'box-shadow:0 4px 24px rgba(0,0,0,0.6)',
+    ].join(';');
+    banner.innerHTML = [
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">',
+        '<strong style="color:#f7931a">⚠️ Supabase not configured</strong>',
+        '<button onclick="document.getElementById(\'sb-setup-banner\').remove()" ',
+          'style="background:none;border:none;color:#888;cursor:pointer;font-size:1rem">✕</button>',
+      '</div>',
+      '<p style="color:rgba(255,255,255,0.75);line-height:1.5">',
+        'Articles & memes are stored locally.<br>',
+        'To make them visible to <strong>everyone</strong>,<br>',
+        'set <code>SUPABASE_URL</code> &amp; <code>SUPABASE_KEY</code><br>',
+        'in <code>index.html</code>.',
+      '</p>',
+      '<a href="https://supabase.com" target="_blank" ',
+        'style="display:inline-block;margin-top:8px;color:#f7931a;text-decoration:underline">',
+        '→ Get free Supabase account',
+      '</a>',
+    ].join('');
+    document.body.appendChild(banner);
+  }
+
+  /* ── Reward config ───────────────────────────────── */
+  const REWARD_PER_ARTICLE_SATS = 1500; // 0.000015 tBTC per article
+
+  /* ── State ───────────────────────────────────── */
+  let lwChart        = null;   // lightweight-charts instance
+  let candleSeries   = null;   // candlestick series
+  let volumeSeries   = null;   // volume histogram series
+  let klineWs        = null;   // WebSocket for live candle updates
+  let chartResizeObs = null;   // ResizeObserver for the chart container
+  let activeDays     = 1;
+  let priceColor   = 'neutral';   // 'up' | 'down' | 'neutral'
+  let autoTimer    = null;
+
+  let livePrice       = 0;    // current BTC price, kept in sync by WS
+  let tradeWs         = null; // @trade WebSocket — drives main price display
+  let lastTradePrice  = 0;    // previous trade price for color comparison
+  let lastPriceRender = 0;    // ms timestamp of last #priceDisplay DOM write
+
+  const BINANCE = 'https://api.binance.com/api/v3';
+
+  /* ── Helpers ─────────────────────────────────── */
+  const fmt = (n, opts) => n.toLocaleString('en-US', opts);
+
+  function fmtPrice(n) {
+    return '$' + fmt(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function fmtCompact(n) {
+    if (n >= 1e12) return '$' + (n / 1e12).toFixed(2) + 'T';
+    if (n >= 1e9)  return '$' + (n / 1e9).toFixed(2) + 'B';
+    if (n >= 1e6)  return '$' + (n / 1e6).toFixed(2) + 'M';
+    return '$' + fmt(n, { maximumFractionDigits: 0 });
+  }
+
+  function setOverlay(loading, errorText) {
+    const overlay  = document.getElementById('overlay');
+    const spinner  = document.getElementById('spinner');
+    const msg      = document.getElementById('overlayMsg');
+    const errMsg   = document.getElementById('errorMsg');
+    const retryBtn = document.getElementById('retryBtn');
+
+    if (!loading && !errorText) {
+      overlay.classList.add('hidden');
+      return;
+    }
+
+    overlay.classList.remove('hidden');
+
+    if (loading) {
+      spinner.style.display  = 'block';
+      msg.textContent        = 'Fetching Bitcoin data…';
+      msg.style.display      = 'block';
+      errMsg.style.display   = 'none';
+      retryBtn.style.display = 'none';
+    } else {
+      spinner.style.display  = 'none';
+      msg.style.display      = 'none';
+      errMsg.innerHTML       = `⚠️ ${errorText}<br><small style="opacity:.7">Check your connection or try again shortly.</small>`;
+      errMsg.style.display   = 'block';
+      retryBtn.style.display = 'inline-block';
+    }
+  }
+
+  /* ── Price/badge colors: driven by 24h direction ─── */
+  function applyDirection(direction) {
+    priceColor = direction;
+    const price = document.getElementById('priceDisplay');
+    const badge = document.getElementById('changeBadge');
+    price.classList.remove('up', 'down', 'neutral');
+    badge.classList.remove('up', 'down', 'neutral');
+    price.classList.add(direction);
+    badge.classList.add(direction);
+  }
+
+  /* ── Update UI with price data ───────────────── */
+  function applyPriceData(data) {
+    const price    = parseFloat(data.lastPrice);
+    const pct24h   = parseFloat(data.priceChangePercent);
+    const abs24h   = parseFloat(data.priceChange);
+    const high     = parseFloat(data.highPrice);
+    const low      = parseFloat(data.lowPrice);
+    const avgPrice = parseFloat(data.weightedAvgPrice);
+    const vol      = parseFloat(data.quoteVolume);
+
+    const direction = pct24h > 0 ? 'up' : pct24h < 0 ? 'down' : 'neutral';
+    applyDirection(direction);
+
+    livePrice = price;
+    updateConverter();
+
+    document.getElementById('priceDisplay').textContent = fmtPrice(price);
+
+    const arrow = direction === 'up' ? '▲' : direction === 'down' ? '▼' : '●';
+    document.getElementById('changeArrow').textContent = arrow;
+    document.getElementById('changePct').textContent   =
+      (pct24h >= 0 ? '+' : '') + pct24h.toFixed(2) + '%';
+    document.getElementById('changeAbs').textContent   =
+      (abs24h >= 0 ? '+' : '') + fmtPrice(abs24h) + ' (24 h)';
+
+    document.getElementById('statMktCap').textContent  = fmtPrice(avgPrice);
+    document.getElementById('statVol').textContent     = fmtCompact(vol);
+    document.getElementById('statHigh').textContent    = fmtPrice(high);
+    document.getElementById('statLow').textContent     = fmtPrice(low);
+
+    const now = new Date();
+    document.getElementById('lastUpdated').textContent =
+      'Updated ' + now.toLocaleTimeString();
+  }
+
+  /* ── Candlestick Chart (lightweight-charts) ─────── */
+  function buildCandleChart(klines) {
+    // Tear down existing chart and WebSocket
+    if (klineWs)        { klineWs.close(); klineWs = null; }
+    if (chartResizeObs) { chartResizeObs.disconnect(); chartResizeObs = null; }
+    if (lwChart)        { lwChart.remove(); lwChart = null; }
+
+    const container = document.getElementById('priceChart');
+
+    lwChart = LightweightCharts.createChart(container, {
+      width:  container.clientWidth,
+      height: 300,
+      layout: {
+        backgroundColor: 'rgba(0,0,0,0)',
+        textColor:       'rgba(255,255,255,0.45)',
+        fontSize:        11,
+      },
+      grid: {
+        vertLines: { color: 'rgba(255,255,255,0.04)' },
+        horzLines: { color: 'rgba(255,255,255,0.04)' },
+      },
+      crosshair: {
+        mode:      LightweightCharts.CrosshairMode.Normal,
+        vertLine:  { color: 'rgba(255,255,255,0.25)', labelBackgroundColor: '#222' },
+        horzLine:  { color: 'rgba(255,255,255,0.25)', labelBackgroundColor: '#222' },
+      },
+      rightPriceScale: { borderColor: 'rgba(255,255,255,0.08)' },
+      timeScale: {
+        borderColor:    'rgba(255,255,255,0.08)',
+        timeVisible:    true,
+        secondsVisible: false,
+      },
+      handleScroll: { mouseWheel: true, pressedMouseMove: true },
+      handleScale:  { mouseWheel: true, pinch: true },
+    });
+
+    // ── Candlestick series ──────────────────────────
+    candleSeries = lwChart.addCandlestickSeries({
+      upColor:         '#00e676',
+      downColor:       '#ff1744',
+      borderUpColor:   '#00e676',
+      borderDownColor: '#ff1744',
+      wickUpColor:     '#00e676',
+      wickDownColor:   '#ff1744',
+    });
+
+    // ── Volume histogram (bottom 18 % of pane) ──────
+    volumeSeries = lwChart.addHistogramSeries({
+      priceFormat:  { type: 'volume' },
+      priceScaleId: 'vol',
+    });
+    lwChart.priceScale('vol').applyOptions({
+      scaleMargins: { top: 0.82, bottom: 0 },
+    });
+
+    // ── Load data ───────────────────────────────────
+    const candleData = klines.map(k => ({
+      time:  Math.floor(k[0] / 1000),
+      open:  parseFloat(k[1]),
+      high:  parseFloat(k[2]),
+      low:   parseFloat(k[3]),
+      close: parseFloat(k[4]),
+    }));
+    const volData = klines.map(k => ({
+      time:  Math.floor(k[0] / 1000),
+      value: parseFloat(k[5]),
+      color: parseFloat(k[4]) >= parseFloat(k[1])
+        ? 'rgba(0,230,118,0.35)'
+        : 'rgba(255,23,68,0.35)',
+    }));
+    candleSeries.setData(candleData);
+    volumeSeries.setData(volData);
+    lwChart.timeScale().fitContent();
+
+    // ── OHLC crosshair readout ──────────────────────
+    lwChart.subscribeCrosshairMove(param => {
+      const el = document.getElementById('chartOhlc');
+      if (!el) return;
+      if (!param.point || !param.time) { el.innerHTML = ''; return; }
+      const c = param.seriesData.get(candleSeries);
+      if (!c) return;
+      const col = c.close >= c.open ? '#00e676' : '#ff1744';
+      el.innerHTML =
+        `<span>O&nbsp;<b>${fmtPrice(c.open)}</b></span>` +
+        `<span>H&nbsp;<b>${fmtPrice(c.high)}</b></span>` +
+        `<span>L&nbsp;<b>${fmtPrice(c.low)}</b></span>` +
+        `<span style="color:${col}">C&nbsp;<b>${fmtPrice(c.close)}</b></span>`;
+    });
+
+    // ── Responsive resize ───────────────────────────
+    chartResizeObs = new ResizeObserver(() => {
+      if (lwChart) lwChart.resize(container.clientWidth, 300);
+    });
+    chartResizeObs.observe(container);
+
+    // ── Connect live kline WebSocket ────────────────
+    connectKlineWs();
+  }
+
+  function connectKlineWs() {
+    if (klineWs) { klineWs.close(); klineWs = null; }
+    const wsInterval = activeDays <= 1 ? '1m' : activeDays <= 7 ? '1h' : '4h';
+    klineWs = new WebSocket(
+      `wss://stream.binance.com:9443/ws/btcusdt@kline_${wsInterval}`
+    );
+    klineWs.onmessage = (e) => {
+      const k = JSON.parse(e.data).k;
+      const candle = {
+        time:  Math.floor(k.t / 1000),
+        open:  parseFloat(k.o),
+        high:  parseFloat(k.h),
+        low:   parseFloat(k.l),
+        close: parseFloat(k.c),
+      };
+      const vol = {
+        time:  candle.time,
+        value: parseFloat(k.v),
+        color: candle.close >= candle.open
+          ? 'rgba(0,230,118,0.35)'
+          : 'rgba(255,23,68,0.35)',
+      };
+      if (candleSeries) candleSeries.update(candle);
+      if (volumeSeries) volumeSeries.update(vol);
+    };
+    klineWs.onerror = () => klineWs && klineWs.close();
+    klineWs.onclose = () => { klineWs = null; setTimeout(connectKlineWs, 5000); };
+  }
+
+  /* ── Fetch calls ─────────────────────────────── */
+  async function fetchPriceData() {
+    const url = `${BINANCE}/ticker/24hr?symbol=BTCUSDT`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`API error ${res.status}`);
+    return res.json();
+  }
+
+  async function fetchChartData(days) {
+    let interval, limit;
+    if (days <= 1)      { interval = '1m'; limit = 100; }
+    else if (days <= 7) { interval = '1h'; limit = 168; }
+    else                { interval = '4h'; limit = 180; }
+    const url = `${BINANCE}/klines?symbol=BTCUSDT&interval=${interval}&limit=${limit}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Chart API error ${res.status}`);
+    return res.json(); // raw klines — full OHLCV arrays
+  }
+
+  /* ── Main load ───────────────────────────────── */
+  async function loadData() {
+    setOverlay(true);
+    spinRefreshBtn(true);
+    clearTimeout(autoTimer);
+
+    try {
+      const [priceData, chartPoints] = await Promise.all([
+        fetchPriceData(),
+        fetchChartData(activeDays)
+      ]);
+
+      applyPriceData(priceData);
+
+      // Seed WebSockets with REST data on first load
+      if (!tickerInited) {
+        const p   = parseFloat(priceData.lastPrice);
+        const pct = parseFloat(priceData.priceChangePercent);
+        lastTradePrice = p; // seed so first trade tick has a valid comparison
+        initTicker(p, pct, pct > 0 ? 'up' : pct < 0 ? 'down' : 'neutral');
+        connectTickerWs();
+        connectTradeWs();
+      }
+
+      buildCandleChart(chartPoints);
+
+      setOverlay(false);
+    } catch (err) {
+      console.error(err);
+      setOverlay(false, err.message || 'Failed to fetch data.');
+    } finally {
+      spinRefreshBtn(false);
+      // Auto-refresh every 60 s
+      autoTimer = setTimeout(loadData, 60_000);
+    }
+  }
+
+  async function loadChartOnly() {
+    try {
+      const klines = await fetchChartData(activeDays);
+      buildCandleChart(klines);
+    } catch (err) {
+      console.error('Chart reload failed:', err);
+    }
+  }
+
+  /* ── Refresh button spin animation ──────────── */
+  function spinRefreshBtn(on) {
+    const btn = document.getElementById('refreshBtn');
+    btn.classList.toggle('spinning', on);
+    btn.disabled = on;
+  }
+
+  /* ── Range pills ─────────────────────────────── */
+  document.querySelectorAll('.range-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.range-pill').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeDays = parseInt(btn.dataset.days, 10);
+      loadChartOnly();
+    });
+  });
+
+  /* ── Live Ticker ─────────────────────────────── */
+  let tickerWs     = null;
+  let tickerInited = false;
+
+  function tickerColor(dir) {
+    return dir === 'up' ? '#00e676' : dir === 'down' ? '#ff1744' : '#f7931a';
+  }
+
+  function buildTickerHTML(priceStr, pctStr, dir) {
+    const color = tickerColor(dir);
+    const arrow = dir === 'up' ? '▲' : dir === 'down' ? '▼' : '●';
+    let half = '';
+    for (let i = 0; i < 7; i++) {
+      half +=
+        `<span class="ticker-item">` +
+          `<span class="t-sym">BTC/USD</span>` +
+          `<span class="t-arrow" style="color:${color}">${arrow}</span>` +
+          `<span class="t-price">${priceStr}</span>` +
+          `<span class="t-pct" style="color:${color}">${pctStr}</span>` +
+          `<span class="t-sep">◆</span>` +
+        `</span>`;
+    }
+    return half + half; // duplicate → seamless loop at -50%
+  }
+
+  function updateTickerDOM(priceStr, pctStr, dir) {
+    const color = tickerColor(dir);
+    const arrow = dir === 'up' ? '▲' : dir === 'down' ? '▼' : '●';
+    document.querySelectorAll('.t-price').forEach(el => el.textContent = priceStr);
+    document.querySelectorAll('.t-pct').forEach(el => { el.textContent = pctStr; el.style.color = color; });
+    document.querySelectorAll('.t-arrow').forEach(el => { el.textContent = arrow; el.style.color = color; });
+  }
+
+  function initTicker(price, pct, dir) {
+    const priceStr = fmtPrice(price);
+    const sign     = pct >= 0 ? '+' : '';
+    const pctStr   = sign + pct.toFixed(2) + '%';
+    document.getElementById('tickerTrack').innerHTML = buildTickerHTML(priceStr, pctStr, dir);
+    tickerInited = true;
+  }
+
+  function connectTickerWs() {
+    tickerWs = new WebSocket('wss://stream.binance.com:9443/ws/btcusdt@ticker');
+
+    tickerWs.onmessage = (e) => {
+      const d     = JSON.parse(e.data);
+      const price = parseFloat(d.c);
+      const pct   = parseFloat(d.P);
+      const dir   = pct > 0 ? 'up' : pct < 0 ? 'down' : 'neutral';
+      const sign  = pct >= 0 ? '+' : '';
+      livePrice   = price;
+      updateTickerDOM(fmtPrice(price), sign + pct.toFixed(2) + '%', dir);
+      updateConverter();
+    };
+
+    tickerWs.onerror = () => tickerWs.close();
+    tickerWs.onclose = () => setTimeout(connectTickerWs, 5000); // auto-reconnect
+  }
+
+  /* ── Trade WebSocket — live main price display ── */
+  function connectTradeWs() {
+    if (tradeWs) { tradeWs.close(); tradeWs = null; }
+    tradeWs = new WebSocket('wss://stream.binance.com:9443/ws/btcusdt@trade');
+
+    tradeWs.onmessage = (e) => {
+      const now   = Date.now();
+      if (now - lastPriceRender < 1000) return; // throttle to once per second
+      lastPriceRender = now;
+
+      const price   = parseFloat(JSON.parse(e.data).p);
+      const prev    = lastTradePrice;
+      lastTradePrice = price;
+
+      const priceEl = document.getElementById('priceDisplay');
+      priceEl.textContent = fmtPrice(price);
+
+      if (prev > 0) {
+        if (price > prev) {
+          priceEl.classList.remove('down', 'neutral');
+          priceEl.classList.add('up');
+        } else if (price < prev) {
+          priceEl.classList.remove('up', 'neutral');
+          priceEl.classList.add('down');
+        }
+      }
+    };
+
+    tradeWs.onerror = () => tradeWs && tradeWs.close();
+    tradeWs.onclose = () => { tradeWs = null; setTimeout(connectTradeWs, 5000); };
+  }
+
+  /* ── BTC / USD Converter ─────────────────────── */
+  function updateConverter() {
+    if (livePrice <= 0) return;
+    document.getElementById('convRate').textContent = `1 BTC = ${fmtPrice(livePrice)}`;
+    // If BTC field is populated, keep USD in sync (non-active field only)
+    const btcEl = document.getElementById('convBtc');
+    const usdEl = document.getElementById('convUsd');
+    if (document.activeElement !== usdEl && btcEl.value !== '') {
+      const btc = parseFloat(btcEl.value);
+      usdEl.value = isNaN(btc) ? '' : (btc * livePrice).toFixed(2);
+    }
+  }
+
+  document.getElementById('convBtc').addEventListener('input', function () {
+    const btc = parseFloat(this.value);
+    document.getElementById('convUsd').value =
+      (!isNaN(btc) && livePrice > 0) ? (btc * livePrice).toFixed(2) : '';
+  });
+
+  document.getElementById('convUsd').addEventListener('input', function () {
+    const usd = parseFloat(this.value);
+    document.getElementById('convBtc').value =
+      (!isNaN(usd) && livePrice > 0) ? (usd / livePrice).toFixed(8) : '';
+  });
+
+  /* ── Fear & Greed Index ───────────────────────── */
+  function fngColor(score) {
+    if (score <= 24) return '#f44336';  // Extreme Fear
+    if (score <= 44) return '#ff7043';  // Fear
+    if (score <= 55) return '#FFD700';  // Neutral
+    if (score <= 74) return '#9ccc65';  // Greed
+    return '#00e676';                   // Extreme Greed
+  }
+
+  function updateFngGauge(score, label) {
+    const totalLen = 276.5;
+    const offset   = (totalLen * (1 - score / 100)).toFixed(2);
+    const color    = fngColor(score);
+    document.getElementById('fngArcFill').setAttribute('stroke-dashoffset', offset);
+    document.getElementById('fngArcFill').setAttribute('stroke', color);
+    document.getElementById('fngScore').textContent = score;
+    document.getElementById('fngScore').setAttribute('fill', color);
+    document.getElementById('fngLabel').textContent = label;
+    document.getElementById('fngLabel').style.color = color;
+  }
+
+  async function fetchFearGreed() {
+    try {
+      const res  = await fetch('https://api.alternative.me/fng/');
+      if (!res.ok) throw new Error(`FNG API ${res.status}`);
+      const json = await res.json();
+      const d    = json.data[0];
+      updateFngGauge(parseInt(d.value, 10), d.value_classification);
+    } catch (e) {
+      document.getElementById('fngLabel').textContent = 'Unavailable';
+      console.warn('Fear & Greed fetch failed:', e);
+    }
+  }
+
+  /* ── Halving Countdown ────────────────────────── */
+  const HALVING_TARGET = new Date('2028-04-17T00:00:00Z').getTime();
+
+  function updateHalvingCountdown() {
+    const diff = HALVING_TARGET - Date.now();
+    if (diff <= 0) {
+      document.getElementById('halvDays').textContent  = '0';
+      document.getElementById('halvHours').textContent = '00';
+      document.getElementById('halvMins').textContent  = '00';
+      document.getElementById('halvSecs').textContent  = '00';
+      return;
+    }
+    const days  = Math.floor(diff / 86_400_000);
+    const hours = Math.floor((diff % 86_400_000) / 3_600_000);
+    const mins  = Math.floor((diff % 3_600_000)  / 60_000);
+    const secs  = Math.floor((diff % 60_000)      / 1_000);
+    document.getElementById('halvDays').textContent  = days;
+    document.getElementById('halvHours').textContent = String(hours).padStart(2, '0');
+    document.getElementById('halvMins').textContent  = String(mins).padStart(2, '0');
+    document.getElementById('halvSecs').textContent  = String(secs).padStart(2, '0');
+  }
+
+  setInterval(updateHalvingCountdown, 1000);
+  updateHalvingCountdown();
+
+  /* ── Bitcoin News ────────────────────────────── */
+  const NEWS_API = 'https://api.rss2json.com/v1/api.json?rss_url=' +
+                   encodeURIComponent('https://www.coindesk.com/arc/outboundfeeds/rss/');
+  let newsTimer  = null;
+
+  function timeAgo(dateStr) {
+    const diff  = Date.now() - new Date(dateStr).getTime();
+    const mins  = Math.floor(diff / 60_000);
+    const hours = Math.floor(diff / 3_600_000);
+    const days  = Math.floor(diff / 86_400_000);
+    if (mins  <  1) return 'just now';
+    if (mins  < 60) return `${mins}m ago`;
+    if (hours < 24) return `${hours}h ago`;
+    return `${days}d ago`;
+  }
+
+  async function fetchNews() {
+    const list = document.getElementById('newsList');
+    try {
+      const res  = await fetch(NEWS_API);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      if (json.status !== 'ok') throw new Error('Feed parse error');
+
+      const items = json.items.slice(0, 10);
+      list.innerHTML = items.map(item => {
+        const source = item.author || 'CoinDesk';
+        const age    = timeAgo(item.pubDate);
+        const title  = item.title.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const href   = item.link;
+        return `<div class="news-item">
+          <a class="news-headline" href="${href}" target="_blank" rel="noopener noreferrer">${title}</a>
+          <div class="news-meta">
+            <span class="news-source">${source}</span>
+            <span class="news-sep">·</span>
+            <span>${age}</span>
+          </div>
+        </div>`;
+      }).join('');
+    } catch (err) {
+      list.innerHTML = `<div class="news-status">
+        Could not load news.<br>
+        <small style="opacity:.6">${err.message}</small>
+      </div>`;
+      console.warn('News fetch failed:', err);
+    }
+
+    clearTimeout(newsTimer);
+    newsTimer = setTimeout(fetchNews, 5 * 60_000); // refresh every 5 min
+  }
+
+  /* ── Wallet Balance Checker ──────────────────── */
+  /* Uses JSONRpcProvider from opnet (window.__getBalance set by WalletButton.tsx).
+     Supports all valid address formats: bc1q, bc1p, tb1q, tb1p, opt1, op1, 1…, 3…, m…, n… */
+  async function checkWalletBalance() {
+    const addr    = document.getElementById('walletInput').value.trim();
+    const btn     = document.getElementById('walletBtn');
+    const loading = document.getElementById('walletLoading');
+    const errEl   = document.getElementById('walletError');
+    const result  = document.getElementById('walletResult');
+
+    // Reset UI
+    errEl.classList.remove('visible');
+    result.classList.remove('visible');
+    loading.classList.remove('visible');
+    const txWrapReset = document.getElementById('txHistoryWrap');
+    if (txWrapReset) txWrapReset.style.display = 'none';
+
+    if (!addr) {
+      errEl.textContent = 'Please enter a wallet address.';
+      errEl.classList.add('visible');
+      return;
+    }
+
+    // Basic format guard — catches obvious non-addresses before hitting the RPC.
+    // Accepts all standard Bitcoin formats: bech32 (bc1/tb1/bcrt1/opt/op),
+    // OPNet (opt/op), and legacy Base58 (1/3/m/n/2).
+    const BTC_ADDR_RE = /^(bc1|tb1|bcrt1|opt|op)[a-z0-9]{4,}$|^[13mn2][1-9A-HJ-NP-Za-km-z]{24,}$/i;
+    if (!BTC_ADDR_RE.test(addr)) {
+      errEl.textContent = 'Invalid address format. Expected: bc1q… / tb1p… / tb1q… / opt1… / 1… / 3…';
+      errEl.classList.add('visible');
+      return;
+    }
+
+    if (!window.__getBalance) {
+      errEl.textContent = 'Balance checker is loading — please try again in a moment.';
+      errEl.classList.add('visible');
+      return;
+    }
+
+    btn.disabled = true;
+    loading.classList.add('visible');
+
+    try {
+      // JSONRpcProvider.getBalance() via opnet SDK — returns satoshis as BigInt,
+      // WalletButton converts to 8-decimal BTC string using BitcoinUtils.formatUnits
+      const btcBalance = await window.__getBalance(addr);
+      const btcNum     = parseFloat(btcBalance);
+      const usdVal     = livePrice > 0 ? btcNum * livePrice : null;
+      const addrFmt    = addr.length > 24
+        ? addr.slice(0, 10) + '…' + addr.slice(-10)
+        : addr;
+
+      document.getElementById('walletAddr').textContent   = addrFmt;
+      document.getElementById('walletBtc').textContent    = btcBalance + ' BTC';
+      document.getElementById('walletUsd').textContent    = usdVal !== null ? fmtPrice(usdVal) : 'Price unavailable';
+      document.getElementById('walletSource').textContent = 'Data via OPNet';
+
+      loading.classList.remove('visible');
+      result.classList.add('visible');
+
+      /* Kick off transaction history in parallel — non-blocking */
+      fetchAndShowTxHistory(addr);
+
+    } catch (err) {
+      loading.classList.remove('visible');
+      errEl.textContent = 'Could not fetch balance — check the address and try again.';
+      errEl.classList.add('visible');
+      /* Hide stale tx history on error */
+      const txWrap = document.getElementById('txHistoryWrap');
+      if (txWrap) txWrap.style.display = 'none';
+      console.error('Balance fetch error:', err);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  document.getElementById('walletInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') checkWalletBalance();
+  });
+
+  /* ── Transaction history: render ─────────────── */
+  function fmtTxDate(tsMs) {
+    if (!tsMs) return '—';
+    const d = new Date(tsMs);
+    return d.toLocaleDateString() + ' ' +
+           d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function copyTxHash(hash, cellEl) {
+    if (!hash || !navigator.clipboard) return;
+    navigator.clipboard.writeText(hash).then(() => {
+      if (cellEl) {
+        const prev = cellEl.innerHTML;
+        cellEl.textContent = 'Copied!';
+        cellEl.classList.add('copied');
+        setTimeout(() => { cellEl.innerHTML = prev; cellEl.classList.remove('copied'); }, 1500);
+      }
+    }).catch(() => {});
+  }
+
+  function renderTxHistory(rows, address) {
+    const wrap    = document.getElementById('txHistoryWrap');
+    const loading = document.getElementById('txLoading');
+    const tableWp = document.getElementById('txTableWrap');
+    const addrEl  = document.getElementById('txHistoryAddr');
+
+    loading.style.display = 'none';
+    wrap.style.display    = '';
+
+    if (addrEl) {
+      const a = address || '';
+      addrEl.textContent = a.length > 20 ? a.slice(0, 8) + '…' + a.slice(-6) : a;
+    }
+
+    if (!rows || rows.length === 0) {
+      tableWp.innerHTML = '<div class="tx-empty">No transactions found</div>';
+      return;
+    }
+
+    const rowsHtml = rows.map(tx => {
+      const hashShort = tx.hash
+        ? escapeHtml(tx.hash.slice(0, 8)) + '…' + escapeHtml(tx.hash.slice(-6))
+        : '--';
+      const fullHash = escapeHtml(tx.hash || '');
+
+      const typeCls = tx.type === 'Sent'     ? 'tx-type-sent'
+                    : tx.type === 'Received' ? 'tx-type-received'
+                    : 'tx-type-opnet';
+      const typeIcon = tx.type === 'Sent'     ? '↑'
+                     : tx.type === 'Received' ? '↓'
+                     : '⚡';
+      const typeLabel = tx.type === 'OPNet' ? 'OPNet' : tx.type;
+
+      const amtCls = tx.type === 'Sent'     ? 'tx-amt-sent'
+                   : tx.type === 'Received' ? 'tx-amt-received'
+                   : 'tx-amt-neutral';
+      const amtPrefix = tx.type === 'Sent' ? '-' : tx.type === 'Received' ? '+' : '';
+      const amtText = tx.amountBtc !== null
+        ? amtPrefix + Math.abs(tx.amountBtc).toFixed(8) + ' BTC'
+        : '—';
+
+      const dateText = fmtTxDate(tx.timestamp);
+      const statusCls   = tx.confirmed ? 'tx-status-confirmed' : 'tx-status-pending';
+      const statusLabel = tx.confirmed ? '● Confirmed' : '○ Pending';
+
+      return (
+        '<tr>' +
+          '<td>' +
+            '<span class="tx-hash-cell" onclick="copyTxHash(\'' + fullHash + '\', this)" title="Click to copy full hash">' +
+              hashShort +
+              '<span class="tx-hash-copy-icon">⎘</span>' +
+            '</span>' +
+          '</td>' +
+          '<td><span class="tx-type-badge ' + typeCls + '">' + typeIcon + ' ' + typeLabel + '</span></td>' +
+          '<td class="' + amtCls + '">' + amtText + '</td>' +
+          '<td class="tx-date-cell tx-col-date">' + dateText + '</td>' +
+          '<td><span class="tx-status-badge ' + statusCls + '">' + statusLabel + '</span></td>' +
+        '</tr>'
+      );
+    }).join('');
+
+    tableWp.innerHTML =
+      '<table class="tx-table">' +
+        '<thead><tr>' +
+          '<th>Tx Hash</th>' +
+          '<th>Type</th>' +
+          '<th class="tx-col-amt">Amount</th>' +
+          '<th class="tx-col-date">Date &amp; Time</th>' +
+          '<th style="text-align:right">Status</th>' +
+        '</tr></thead>' +
+        '<tbody>' + rowsHtml + '</tbody>' +
+      '</table>';
+  }
+
+  /* ── Transaction history: kick off fetch after balance loads ── */
+  async function fetchAndShowTxHistory(address) {
+    const wrap    = document.getElementById('txHistoryWrap');
+    const loading = document.getElementById('txLoading');
+    const tableWp = document.getElementById('txTableWrap');
+
+    /* Show the card with a loading state immediately */
+    wrap.style.display    = '';
+    tableWp.innerHTML     = '';
+    loading.style.display = 'flex';
+
+    if (typeof window.__fetchTxHistory !== 'function') {
+      loading.style.display = 'none';
+      tableWp.innerHTML = '<div class="tx-empty">Transaction history unavailable — please wait and try again.</div>';
+      return;
+    }
+
+    try {
+      const rows = await window.__fetchTxHistory(address);
+      renderTxHistory(rows, address);
+    } catch (e) {
+      loading.style.display = 'none';
+      tableWp.innerHTML = '<div class="tx-empty">Could not fetch transaction history.</div>';
+      console.error('TX history error:', e);
+    }
+  }
+
+  /* ── Articles: helpers ───────────────────────── */
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
+  function getArticles() {
+    return _articlesCache;
+  }
+
+  /* ── Articles: submit ────────────────────────── */
+  /* ── Articles: tab switch ────────────────────── */
+  function switchArticleTab(tab) {
+    document.getElementById('artTabWrite').style.display = tab === 'write' ? '' : 'none';
+    document.getElementById('artTabRead').style.display  = tab === 'read'  ? '' : 'none';
+    document.getElementById('artTab-write').classList.toggle('active', tab === 'write');
+    document.getElementById('artTab-read').classList.toggle('active', tab === 'read');
+    if (tab === 'read')  renderArticles();
+    if (tab === 'write') { _articleFilter = null; renderPendingBalance(); renderAdminClaimsPanel(); prefillAuthorFromWallet(); }
+  }
+
+  /* ── Articles: edit mode state ────────────────── */
+  let _editingArticleId = null;
+
+  function cancelEditMode() {
+    _editingArticleId = null;
+    document.getElementById('artFormHeading').textContent = '✏️ Submit an Article';
+    document.getElementById('artEditBanner').style.display = 'none';
+    document.getElementById('artEditBanner').innerHTML = '';
+    document.getElementById('artTitle').value   = '';
+    document.getElementById('artContent').value = '';
+    document.getElementById('artAddress').value = '';
+    removeArticleImage();
+    prefillAuthorFromWallet();
+    document.getElementById('artFeedback').innerHTML = '';
+  }
+
+  /* ── Articles: submit (also handles save-on-edit) ── */
+  async function submitArticle() {
+    const title   = document.getElementById('artTitle').value.trim();
+    const content = document.getElementById('artContent').value.trim();
+    const author  = document.getElementById('artAuthor').value.trim() || 'Anonymous';
+    const address = document.getElementById('artAddress').value.trim();
+    const fb      = document.getElementById('artFeedback');
+
+    if (!window.__walletAddress) {
+      fb.textContent = '🔗 Please connect your OP_WALLET to publish.';
+      fb.className   = 'art-feedback-err';
+      return;
+    }
+
+    if (!title || !content) {
+      fb.textContent = 'Title and content are required.';
+      fb.className   = 'art-feedback-err';
+      return;
+    }
+
+    const walletAddr = window.__walletAddress;
+    const articles   = getArticles();
+
+    if (_editingArticleId) {
+      /* ── Update existing article ── */
+      const existing = articles.find(a => a.id === _editingArticleId);
+      if (!existing) return;
+
+      const updated = Object.assign({}, existing, {
+        title,
+        content,
+        author,
+        authorAddress: address,
+        image:    _artImageBase64 !== null ? _artImageBase64 : existing.image,
+        editedAt: Date.now(),
+      });
+
+      if (_sbConfigured) {
+        fb.innerHTML = '<span style="color:#888">Saving…</span>';
+        const { error } = await _sb.from('articles').upsert(_articleToRow(updated));
+        if (error) { fb.textContent = '❌ Save failed: ' + error.message; fb.className = 'art-feedback-err'; return; }
+      } else {
+        /* localStorage fallback */
+        const idx = articles.findIndex(a => a.id === _editingArticleId);
+        if (idx !== -1) articles[idx] = updated;
+        _articlesCache = articles;
+        localStorage.setItem('opnet_articles', JSON.stringify(articles));
+      }
+
+      _editingArticleId = null;
+      document.getElementById('artFormHeading').textContent = '✏️ Submit an Article';
+      document.getElementById('artEditBanner').style.display = 'none';
+      document.getElementById('artEditBanner').innerHTML = '';
+      document.getElementById('artTitle').value   = '';
+      document.getElementById('artContent').value = '';
+      document.getElementById('artAddress').value = '';
+      removeArticleImage();
+      prefillAuthorFromWallet();
+
+      fb.className = '';
+      fb.innerHTML = '<span class="art-feedback-ok">✅ Article updated!</span>';
+
+    } else {
+      /* ── Publish new article ── */
+      const newArticle = {
+        id:            Date.now().toString(),
+        title,
+        content,
+        author,
+        authorAddress: address,
+        walletAddress: walletAddr,
+        image:         _artImageBase64 || null,
+        timestamp:     Date.now(),
+        editedAt:      null,
+      };
+
+      if (_chainConfigured && window.__opnetProvider) {
+        /* ── On-chain publish via BlockMindsContract ── */
+        fb.innerHTML = '<span style="color:#888">⛓️ Sending to blockchain… approve in your wallet</span>';
+        try {
+          const { getContract } = await import('/src/contractHelper.js').catch(() => null) || {};
+          if (!getContract) throw new Error('contractHelper not loaded');
+
+          const contract   = getContract(BLOCKMINDS_CONTRACT, window.__opnetProvider);
+          const calldata   = _packArticleCalldata(title, content, author);
+          const simResult  = await contract.postArticle(calldata);
+
+          if (simResult.error) throw new Error(simResult.error);
+
+          const txResult = await contract.sendTransaction(simResult, {
+            signer:      null, // wallet handles signing on frontend
+            mldsaSigner: null,
+          });
+
+          if (!txResult || txResult.error) throw new Error(txResult?.error || 'TX failed');
+
+          fb.innerHTML = '<span class="art-feedback-ok">🎉 Article published on-chain! TX: ' +
+            String(txResult.txid || '').slice(0, 14) + '…</span>';
+        } catch (chainErr) {
+          fb.textContent = '❌ On-chain publish failed: ' + chainErr.message;
+          fb.className   = 'art-feedback-err';
+          return;
+        }
+      } else if (_sbConfigured) {
+        /* ── Supabase fallback ── */
+        fb.innerHTML = '<span style="color:#888">Publishing…</span>';
+        const { error } = await _sb.from('articles').insert(_articleToRow(newArticle));
+        if (error) { fb.textContent = '❌ Publish failed: ' + error.message; fb.className = 'art-feedback-err'; return; }
+      } else {
+        /* ── localStorage last resort ── */
+        _articlesCache = [newArticle, ...articles];
+        localStorage.setItem('opnet_articles', JSON.stringify(_articlesCache));
+        fb.className = '';
+        fb.innerHTML = '<span class="art-feedback-ok">🎉 Article published! Your pending balance has been updated.</span>';
+      }
+
+      if (_chainConfigured || _sbConfigured) {
+        fb.className = '';
+        fb.innerHTML = '<span class="art-feedback-ok">🎉 Article published! Your pending balance has been updated.</span>';
+      }
+
+      document.getElementById('artTitle').value   = '';
+      document.getElementById('artContent').value = '';
+      document.getElementById('artAddress').value = '';
+      removeArticleImage();
+      prefillAuthorFromWallet();
+
+      fb.className = '';
+      fb.innerHTML = '<span class="art-feedback-ok">🎉 Article published! Your pending balance has been updated.</span>';
+    }
+
+    renderLeaderboard();
+    renderPendingBalance();
+    renderAdminClaimsPanel();
+    renderArticles();
+  }
+
+  /* ── Pending Balance: render ─────────────────── */
+  /* ── Reward claim storage ────────────────────── */
+  function getRewardClaims() {
+    try { return JSON.parse(localStorage.getItem('opnet_reward_claims') || '[]'); }
+    catch { return []; }
+  }
+  function saveRewardClaims(data) { localStorage.setItem('opnet_reward_claims', JSON.stringify(data)); }
+
+  /* ── Pending Balance: render ──────────────────
+     States:
+       1. No wallet → hidden
+       2. Wallet, no articles → hidden
+       3. pendingCount > 0, no active claim → show amount + Claim button
+       4. Active claim (status=pending) → Processing message
+       5. pendingCount === 0, has completed claims → All Paid ✅
+  ─────────────────────────────────────────────── */
+  function renderPendingBalance() {
+    const card     = document.getElementById('pendingBalanceCard');
+    const amountEl = document.getElementById('pendingBalanceAmount');
+    const detailEl = document.getElementById('pendingBalanceDetail');
+    const actionEl = document.getElementById('pendingBalanceAction');
+    if (!card) return;
+
+    const myWallet = window.__walletAddress;
+    if (!myWallet) { card.style.display = 'none'; return; }
+
+    const articles   = getArticles();
+    const myArticles = articles.filter(a => a.walletAddress === myWallet);
+    const totalCount = myArticles.length;
+    if (totalCount === 0) { card.style.display = 'none'; return; }
+
+    /* How many articles have already been paid? */
+    const claims    = getRewardClaims();
+    const paidCount = claims
+      .filter(c => c.walletAddress === myWallet && c.status === 'completed')
+      .reduce((sum, c) => sum + c.articleCount, 0);
+
+    const pendingCount = Math.max(0, totalCount - paidCount);
+    const pendingSats  = pendingCount * REWARD_PER_ARTICLE_SATS;
+    const pendingBtc   = (pendingSats / 1e8).toFixed(6);
+
+    card.style.display   = '';
+    amountEl.textContent = pendingBtc + ' tBTC';
+
+    /* Check for an active (unprocessed) claim */
+    const activeClaim = claims.find(
+      c => c.walletAddress === myWallet && c.status === 'pending'
+    );
+
+    if (activeClaim) {
+      /* State 4: processing */
+      detailEl.textContent = pendingCount + ' article' + (pendingCount !== 1 ? 's' : '') +
+        ' × 0.000015 tBTC = ' + pendingBtc + ' tBTC';
+      actionEl.innerHTML =
+        '<div class="pending-processing-msg">' +
+          '⏳ Processing — Expect payment within 1 hour' +
+        '</div>';
+      return;
+    }
+
+    if (pendingCount === 0) {
+      /* State 5: all paid */
+      detailEl.textContent = 'All rewards have been paid out.';
+      actionEl.innerHTML =
+        '<div class="pending-paid-msg">✅ All rewards paid!</div>';
+      return;
+    }
+
+    /* State 3: claimable */
+    const tipAddress = myArticles.map(a => a.tipAddress || a.address).find(Boolean) || '';
+    detailEl.textContent = pendingCount + ' article' + (pendingCount !== 1 ? 's' : '') +
+      ' × 0.000015 tBTC = ' + pendingBtc + ' tBTC pending';
+
+    if (!tipAddress) {
+      actionEl.innerHTML =
+        '<div class="pending-processing-msg" style="color:rgba(255,255,255,0.45);background:rgba(255,255,255,0.05);border-color:rgba(255,255,255,0.12)">' +
+          '⚠️ Add a tip address to your article to enable claiming.' +
+        '</div>';
+      return;
+    }
+
+    actionEl.innerHTML =
+      '<button class="art-claim-all-btn" id="pendingClaimBtn" onclick="requestRewardClaim()">🎁 Claim Rewards</button>';
+    const btn = document.getElementById('pendingClaimBtn');
+    btn.dataset.addr  = tipAddress;
+    btn.dataset.sats  = String(pendingSats);
+    btn.dataset.count = String(pendingCount);
+  }
+
+  /* ── Request a reward claim (user action) ─────── */
+  function requestRewardClaim() {
+    const btn = document.getElementById('pendingClaimBtn');
+    if (!btn) return;
+
+    const myWallet   = window.__walletAddress;
+    const tipAddress = btn.dataset.addr;
+    const totalSats  = parseInt(btn.dataset.sats, 10) || 0;
+    const artCount   = parseInt(btn.dataset.count, 10) || 0;
+
+    if (!myWallet) {
+      alert('Please connect your OP_WALLET first.');
+      return;
+    }
+    if (!tipAddress || totalSats === 0) return;
+
+    /* Create the claim record */
+    const claim = {
+      id:            Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      walletAddress: myWallet,
+      tipAddress:    tipAddress,
+      amountSats:    totalSats,
+      articleCount:  artCount,
+      requestedAt:   Date.now(),
+      status:        'pending',
+      completedAt:   null,
+    };
+
+    const claims = getRewardClaims();
+    claims.push(claim);
+    saveRewardClaims(claims);
+
+    /* Refresh both panels */
+    renderPendingBalance();
+    renderAdminClaimsPanel();
+  }
+
+  /* ── Admin Claims Panel ───────────────────────── */
+  function renderAdminClaimsPanel() {
+    const panel     = document.getElementById('adminClaimsPanel');
+    const listEl    = document.getElementById('adminClaimsList');
+    if (!panel || !listEl) return;
+
+    const isAdmin = window.__walletAddress === ADMIN_WALLET;
+    panel.style.display = isAdmin ? '' : 'none';
+    if (!isAdmin) return;
+
+    const claims  = getRewardClaims();
+    const pending = claims.filter(c => c.status === 'pending')
+                          .sort((a, b) => a.requestedAt - b.requestedAt);
+    const recent  = claims.filter(c => c.status === 'completed')
+                          .sort((a, b) => b.completedAt - a.completedAt)
+                          .slice(0, 5);
+
+    if (!pending.length && !recent.length) {
+      listEl.innerHTML = '<p class="admin-no-claims">No claim requests yet.</p>';
+      return;
+    }
+
+    let html = '';
+
+    if (pending.length) {
+      html += pending.map(c => {
+        const btc   = (c.amountSats / 1e8).toFixed(6);
+        const short = c.walletAddress.slice(0, 8) + '…' + c.walletAddress.slice(-6);
+        const tipShort = c.tipAddress
+          ? c.tipAddress.slice(0, 10) + '…' + c.tipAddress.slice(-6)
+          : '—';
+        return `<div class="claim-req-row">
+          <div class="claim-req-info">
+            <div class="claim-req-wallet">From: ${escapeHtml(short)}</div>
+            <div class="claim-req-tip">Send to: ${escapeHtml(tipShort)}</div>
+            <div class="claim-req-meta">
+              ${c.articleCount} article${c.articleCount !== 1 ? 's' : ''} ·
+              Requested ${timeAgo(c.requestedAt)}
+            </div>
+          </div>
+          <div class="claim-req-amount">${btc} tBTC</div>
+          <button class="claim-mark-btn" onclick="markClaimCompleted('${c.id}')">✅ Mark Paid</button>
+        </div>`;
+      }).join('');
+    }
+
+    if (recent.length) {
+      html += `<div style="margin-top:${pending.length ? '18px' : '0'};font-size:0.68rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:rgba(255,255,255,0.25);margin-bottom:8px">Recently Completed</div>`;
+      html += recent.map(c => {
+        const btc   = (c.amountSats / 1e8).toFixed(6);
+        const short = c.walletAddress.slice(0, 8) + '…' + c.walletAddress.slice(-6);
+        return `<div class="claim-completed-row">
+          <span class="claim-done-badge">PAID</span>
+          <span>${escapeHtml(short)}</span>
+          <span style="color:rgba(255,255,255,0.5)">${btc} tBTC</span>
+          <span style="margin-left:auto">${timeAgo(c.completedAt)}</span>
+        </div>`;
+      }).join('');
+    }
+
+    listEl.innerHTML = html;
+  }
+
+  /* ── Mark claim as completed (admin action) ─── */
+  function markClaimCompleted(id) {
+    const claims = getRewardClaims();
+    const claim  = claims.find(c => c.id === id);
+    if (!claim || claim.status === 'completed') return;
+
+    claim.status      = 'completed';
+    claim.completedAt = Date.now();
+    saveRewardClaims(claims);
+
+    /* Re-render admin panel and also update user's balance if they happen to be viewing */
+    renderAdminClaimsPanel();
+    renderPendingBalance();
+  }
+
+  /* ── Claim reward ────────────────────────────── */
+  /* Reward flow: publisher clicks this button → 1500 sats sent to their address.
+     The connected wallet signs the transfer (OPWallet, no private keys on frontend).
+     Admin wallet (ADMIN_WALLET) is the designated reward distributor — connect it
+     to fund reward payouts directly from the admin treasury.
+     Uses @btc-vision/walletconnect walletInstance.sendBitcoin — never ethers/web3. */
+  async function claimReward(btn) {
+    const toAddress = btn.dataset.addr;
+    if (!toAddress || !window.__walletAddress) {
+      alert('Please connect your OP_WALLET to claim the reward.');
+      return;
+    }
+    if (!window.__btcTransfer) {
+      alert('Wallet not ready — please reconnect your OP_WALLET.');
+      return;
+    }
+
+    /* Reward admin config */
+    const isAdmin     = window.__walletAddress === ADMIN_WALLET;
+    const rewardSats  = 1500; /* 0.000015 tBTC */
+
+    btn.disabled    = true;
+    btn.textContent = '⏳ Sending reward…';
+    try {
+      /* Admin wallet sends to the publisher; non-admin sends to themselves (testnet demo) */
+      const recipient = isAdmin ? toAddress : toAddress;
+      const txid = await window.__btcTransfer(recipient, rewardSats);
+      btn.textContent       = '✅ Claimed! ' + txid.slice(0, 12) + '…';
+      btn.style.color       = '#00e676';
+      btn.style.borderColor = 'rgba(0,230,118,0.4)';
+      btn.style.background  = 'rgba(0,230,118,0.1)';
+    } catch (err) {
+      btn.textContent = '❌ Claim failed — try again';
+      btn.disabled    = false;
+      console.error('Reward claim failed:', err);
+    }
+  }
+
+  /* ── Articles: render (Read tab) ──────────────── */
+  function renderCommentsList(commentList) {
+    if (!commentList || commentList.length === 0) {
+      return '<p class="no-comments">No comments yet — be the first!</p>';
+    }
+    return commentList.map(c =>
+      '<div class="comment-item">' +
+        '<div class="comment-header">' +
+          '<span class="comment-name">' + escapeHtml(c.name || 'Anonymous') + '</span>' +
+          '<span class="comment-time">' + timeAgo(c.timestamp) + '</span>' +
+        '</div>' +
+        '<div class="comment-text">' + escapeHtml(c.text) + '</div>' +
+      '</div>'
+    ).join('');
+  }
+
+  async function renderArticles() {
+    const container = document.getElementById('articlesList');
+    if (!container) return;
+
+    /* Show loading state while fetching from network */
+    const source = _chainConfigured ? '⛓️ blockchain' : _sbConfigured ? '☁️ cloud' : '💾 local';
+    container.innerHTML =
+      '<div style="display:flex;align-items:center;gap:10px;padding:28px 0;color:rgba(255,255,255,0.45);font-size:0.9rem">' +
+        '<span style="animation:spin 1s linear infinite;display:inline-block">⟳</span>' +
+        '<span>Loading articles from ' + source + '…</span>' +
+      '</div>';
+
+    await _sbLoadArticles();
+    const allArticles = getArticles();
+    const allLikes    = getLikes();
+    const allCmts     = getComments();
+    const myWallet    = window.__walletAddress || '';
+
+    /* ── Apply author filter ── */
+    let articles    = allArticles;
+    let bannerHtml  = '';
+
+    if (_articleFilter) {
+      const { walletKey, authorName } = _articleFilter;
+      articles = allArticles.filter(a => {
+        const aKey = a.walletAddress || ('__anon__' + (a.author || 'Anonymous'));
+        return aKey === walletKey;
+      });
+      bannerHtml =
+        '<div class="art-filter-banner">' +
+          '<span class="art-filter-label">Articles by <strong>' + escapeHtml(authorName) + '</strong>' +
+            ' &nbsp;·&nbsp; ' + articles.length + ' ' + (articles.length === 1 ? 'article' : 'articles') +
+          '</span>' +
+          '<button class="art-filter-clear-btn" onclick="clearArticleFilter()">← Back to all articles</button>' +
+        '</div>';
+    }
+
+    if (allArticles.length === 0) {
+      container.innerHTML = '<p class="no-articles">No articles yet — switch to the Write tab to be first!</p>';
+      return;
+    }
+
+    if (articles.length === 0) {
+      container.innerHTML = bannerHtml + '<p class="no-articles">No articles found for this author.</p>';
+      return;
+    }
+
+    const PREVIEW_LEN = 220;
+
+    container.innerHTML = bannerHtml + articles.map(a => {
+      const id       = escapeHtml(a.id);
+      const preview  = escapeHtml(a.content.slice(0, PREVIEW_LEN));
+      const hasMore  = a.content.length > PREVIEW_LEN;
+      const full     = escapeHtml(a.content);
+
+      const addrSnip = a.authorAddress
+        ? '<span class="article-sep">·</span>' +
+          '<span class="article-addr">' + escapeHtml(a.authorAddress.slice(0, 10)) + '…</span>'
+        : '';
+
+      const editedSnip = a.editedAt
+        ? '<span class="article-sep">·</span><span style="font-size:0.7rem;color:rgba(255,255,255,0.33)">edited</span>'
+        : '';
+
+      const tipBtn = a.authorAddress
+        ? '<button class="tip-btn" onclick="event.stopPropagation();tipAuthor(\'' +
+          escapeHtml(a.authorAddress) + '\',this)">⚡ Tip · 1000 sats</button>'
+        : '<span></span>';
+
+      const imgHtml = a.image
+        ? '<div class="art-card-img"><img src="' + a.image + '" alt="" loading="lazy"></div>'
+        : '';
+
+      /* ── Like button ── */
+      const likeCount = allLikes[a.id] || 0;
+      const likedClass = ''; /* No per-session tracking needed — can re-like on refresh */
+      const likeBtnHtml =
+        '<button class="like-btn" id="like-btn-' + id + '"' +
+        ' onclick="event.stopPropagation();likeArticle(\'' + id + '\',this)">👍' +
+        ' <span class="like-count">' + likeCount + '</span></button>';
+
+      /* ── Author-only edit / delete buttons ── */
+      /* Admin wallet has full access to every article */
+      const isAdmin  = myWallet === ADMIN_WALLET;
+      const isAuthor = myWallet && (isAdmin || (a.walletAddress && myWallet === a.walletAddress));
+      const authorActionsHtml = isAuthor
+        ? '<div class="art-author-actions">' +
+            '<button class="edit-btn" onclick="event.stopPropagation();editArticle(\'' + id + '\')">✏️ Edit</button>' +
+            '<button class="delete-btn" onclick="event.stopPropagation();deleteArticle(\'' + id + '\')">🗑️ Delete</button>' +
+          '</div>'
+        : '';
+
+      /* ── Comments ── */
+      const cmtList  = allCmts[a.id] || [];
+      const cmtCount = cmtList.length;
+      const cmtLabel = cmtCount + ' Comment' + (cmtCount !== 1 ? 's' : '');
+
+      return (
+        '<div class="article-card" id="card-' + id + '">' +
+          '<div class="art-card-header" onclick="toggleArticleCard(\'' + id + '\')">' +
+            '<h2 class="article-title">' + escapeHtml(a.title) + '</h2>' +
+            '<div class="article-meta">' +
+              '<span class="article-author">' + escapeHtml(a.author) + '</span>' +
+              '<span class="article-sep">·</span>' +
+              '<span>' + timeAgo(a.timestamp) + '</span>' +
+              addrSnip + editedSnip +
+            '</div>' +
+            '<p class="article-preview">' + preview + (hasMore ? '…' : '') + '</p>' +
+            '<p class="article-full">' + full + '</p>' +
+            (hasMore ? '<button class="art-expand-btn" id="expbtn-' + id + '">Read more ↓</button>' : '') +
+          '</div>' +
+          imgHtml +
+          '<div class="art-card-footer">' +
+            '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+              tipBtn + likeBtnHtml +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+              authorActionsHtml +
+              '<span style="font-size:0.72rem;color:rgba(255,255,255,0.25)">' +
+                new Date(a.timestamp).toLocaleDateString() +
+              '</span>' +
+            '</div>' +
+          '</div>' +
+          /* Wallet-gate message — shown when like/comment attempted without wallet */
+          '<div id="interaction-gate-' + id + '" class="interaction-gate-msg" style="display:none">' +
+            '🔗 Connect your OP_WALLET to like and comment' +
+          '</div>' +
+          /* Comments section */
+          '<div class="comments-section">' +
+            '<button class="comments-toggle-btn" id="comments-toggle-' + id + '"' +
+            ' onclick="event.stopPropagation();toggleComments(\'' + id + '\')">💬 ' + cmtLabel + ' ▼</button>' +
+            '<div class="comments-inner" id="comments-inner-' + id + '" style="display:none">' +
+              '<div id="cmt-list-' + id + '">' + renderCommentsList(cmtList) + '</div>' +
+              /* No name input — wallet address is used automatically as identity */
+              '<div class="comment-form">' +
+                '<textarea id="cmt-text-' + id + '" placeholder="Write a comment…"></textarea>' +
+                '<button class="comment-submit-btn"' +
+                ' onclick="event.stopPropagation();postComment(\'' + id + '\')">Post Comment</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  function toggleArticleCard(id) {
+    const card = document.getElementById('card-' + id);
+    const btn  = document.getElementById('expbtn-' + id);
+    if (!card) return;
+    card.classList.toggle('expanded');
+    if (btn) btn.textContent = card.classList.contains('expanded') ? 'Show less ↑' : 'Read more ↓';
+  }
+
+  /* ── Author filter state ─────────────────────── */
+  let _articleFilter = null; // { walletKey, authorName } | null
+  let _lbAuthors     = [];   // indexed lookup so onclick can use a safe integer
+
+  function viewAuthorArticles(idx) {
+    const entry = _lbAuthors[idx];
+    if (!entry) return;
+    _articleFilter = entry;
+    switchArticleTab('read');
+    renderArticles();
+    /* Scroll the Read tab into view */
+    const readPanel = document.getElementById('artTabRead');
+    if (readPanel) readPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function clearArticleFilter() {
+    _articleFilter = null;
+    renderArticles();
+  }
+
+  /* ── Leaderboard: render (grouped by wallet address) ── */
+  function renderLeaderboard() {
+    const container = document.getElementById('artLeaderboard');
+    if (!container) return;
+
+    const articles = getArticles();
+    if (articles.length === 0) {
+      container.innerHTML = '<p class="no-articles" style="padding:20px 0">No articles yet — be the first!</p>';
+      return;
+    }
+
+    /* Group by wallet address — one identity per wallet.
+       Articles without a walletAddress are grouped by display name. */
+    const byWallet = {};
+    articles.forEach(a => {
+      const key = a.walletAddress || ('__anon__' + (a.author || 'Anonymous'));
+      if (!byWallet[key]) {
+        byWallet[key] = {
+          author:        a.author || 'Anonymous',
+          walletAddress: a.walletAddress || null,
+          count:         0,
+        };
+      }
+      byWallet[key].count++;
+    });
+
+    const sorted = Object.values(byWallet)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
+
+    /* Build the indexed lookup for safe onclick references */
+    _lbAuthors = sorted.map(({ author, walletAddress: wa }) => ({
+      walletKey:  wa || ('__anon__' + (author || 'Anonymous')),
+      authorName: author || 'Anonymous',
+    }));
+
+    const medals  = ['🥇', '🥈', '🥉'];
+    const classes = ['lb-gold', 'lb-silver', 'lb-bronze'];
+
+    container.innerHTML = sorted.map(({ author, walletAddress: wa, count }, i) => {
+      const addrHtml = wa
+        ? '<span class="lb-wallet-addr">' +
+            escapeHtml(wa.slice(0, 6)) + '…' + escapeHtml(wa.slice(-4)) +
+          '</span>'
+        : '';
+      const rewardBtc = (count * REWARD_PER_ARTICLE_SATS / 1e8).toFixed(6);
+      return (
+        '<div class="lb-row ' + (classes[i] || '') + '">' +
+          '<span class="lb-rank">' + (medals[i] || ('#' + (i + 1))) + '</span>' +
+          '<span class="lb-author">' +
+            '<button class="lb-author-btn" title="View articles by ' + escapeHtml(author) + '"' +
+            ' onclick="viewAuthorArticles(' + i + ')">' +
+              escapeHtml(author) +
+            '</button>' +
+            addrHtml +
+          '</span>' +
+          '<span class="lb-count">' + count + ' ' + (count === 1 ? 'article' : 'articles') + '</span>' +
+          '<span class="lb-reward-hint" title="Accumulated reward">' + rewardBtc + ' tBTC</span>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  /* ── Articles: tip ───────────────────────────── */
+  async function tipAuthor(address, btn) {
+    if (!window.__walletAddress) {
+      alert('Please connect your OP_WALLET first.');
+      return;
+    }
+    btn.disabled    = true;
+    btn.textContent = 'Sending…';
+    try {
+      const signer = window.__walletSigner;
+      if (!signer || typeof signer.sendBitcoin !== 'function') {
+        throw new Error('Signer not available — please reconnect your wallet.');
+      }
+      const txid = await signer.sendBitcoin(address, 1000); // 1000 sats on testnet
+      btn.textContent  = 'Tipped! ' + txid.slice(0, 10) + '…';
+      btn.style.color  = '#00e676';
+    } catch (err) {
+      btn.textContent = 'Tip failed';
+      btn.disabled    = false;
+      console.error('Tip failed:', err);
+      alert('Tip failed: ' + (err.message || 'Unknown error'));
+    }
+  }
+
+  /* ── Likes: localStorage helpers ─────────────── */
+  function getLikes() {
+    try { return JSON.parse(localStorage.getItem('opnet_likes') || '{}'); }
+    catch { return {}; }
+  }
+  function saveLikes(likes) {
+    localStorage.setItem('opnet_likes', JSON.stringify(likes));
+  }
+
+  /* ── Comments: localStorage helpers ──────────── */
+  function getComments() {
+    try { return JSON.parse(localStorage.getItem('opnet_comments') || '{}'); }
+    catch { return {}; }
+  }
+  function saveComments(comments) {
+    localStorage.setItem('opnet_comments', JSON.stringify(comments));
+  }
+
+  /* ── Interaction gate: show / hide per-card wallet prompt ── */
+  function showInteractionGate(id) {
+    const el = document.getElementById('interaction-gate-' + id);
+    if (!el) return;
+    el.style.display = 'block';
+    clearTimeout(el._gateTimer);
+    el._gateTimer = setTimeout(() => { el.style.display = 'none'; }, 4000);
+  }
+  function hideInteractionGate(id) {
+    const el = document.getElementById('interaction-gate-' + id);
+    if (el) el.style.display = 'none';
+  }
+
+  /* ── Like an article (wallet required) ────────── */
+  function likeArticle(id, btn) {
+    if (!window.__walletAddress) {
+      showInteractionGate(id);
+      return;
+    }
+    const likes = getLikes();
+    likes[id] = (likes[id] || 0) + 1;
+    saveLikes(likes);
+    const countEl = btn.querySelector('.like-count');
+    if (countEl) countEl.textContent = likes[id];
+    btn.classList.add('liked');
+    btn.disabled = true;
+    hideInteractionGate(id);
+  }
+
+  /* ── Comments: toggle expand ──────────────────── */
+  function toggleComments(id) {
+    const inner   = document.getElementById('comments-inner-' + id);
+    const toggleBtn = document.getElementById('comments-toggle-' + id);
+    if (!inner) return;
+    const isOpen = inner.style.display === 'block';
+    inner.style.display = isOpen ? 'none' : 'block';
+    if (toggleBtn) {
+      const comments = getComments();
+      const count = (comments[id] || []).length;
+      toggleBtn.innerHTML = '💬 ' + count + ' Comment' + (count !== 1 ? 's' : '') + (isOpen ? ' ▼' : ' ▲');
+    }
+  }
+
+  /* ── Comments: post a new comment (wallet required) ── */
+  function postComment(id) {
+    /* Wallet gate */
+    if (!window.__walletAddress) {
+      showInteractionGate(id);
+      /* Also open the comments panel so the gate message is visible */
+      const inner = document.getElementById('comments-inner-' + id);
+      if (inner && inner.style.display !== 'block') {
+        inner.style.display = 'block';
+        const toggleBtn = document.getElementById('comments-toggle-' + id);
+        if (toggleBtn) {
+          const count = (getComments()[id] || []).length;
+          toggleBtn.innerHTML = '💬 ' + count + ' Comment' + (count !== 1 ? 's' : '') + ' ▲';
+        }
+      }
+      return;
+    }
+
+    const textEl = document.getElementById('cmt-text-' + id);
+    if (!textEl) return;
+    const text = textEl.value.trim();
+    if (!text) { textEl.focus(); return; }
+
+    /* Identity comes from the connected wallet address */
+    const walletAddr = window.__walletAddress;
+    const shortAddr  = walletAddr.slice(0, 6) + '…' + walletAddr.slice(-4);
+
+    const comments = getComments();
+    if (!comments[id]) comments[id] = [];
+    comments[id].push({
+      name:          shortAddr,
+      walletAddress: walletAddr,
+      text,
+      timestamp:     Date.now(),
+    });
+    saveComments(comments);
+
+    /* Re-render comment list */
+    const listEl = document.getElementById('cmt-list-' + id);
+    if (listEl) listEl.innerHTML = renderCommentsList(comments[id]);
+
+    /* Update toggle button count */
+    const toggleBtn = document.getElementById('comments-toggle-' + id);
+    if (toggleBtn) {
+      const count = comments[id].length;
+      toggleBtn.innerHTML = '💬 ' + count + ' Comment' + (count !== 1 ? 's' : '') + ' ▲';
+    }
+
+    textEl.value = '';
+    hideInteractionGate(id);
+  }
+
+  /* ── Edit an article (author only) ───────────── */
+  function editArticle(id) {
+    const articles = getArticles();
+    const a = articles.find(art => art.id === id);
+    if (!a) return;
+
+    /* Switch to write tab */
+    switchArticleTab('write');
+
+    /* Pre-fill form */
+    document.getElementById('artTitle').value   = a.title;
+    document.getElementById('artContent').value = a.content;
+    document.getElementById('artAddress').value = a.authorAddress || '';
+
+    /* Author field stays locked (prefillAuthorFromWallet already called by switchArticleTab) */
+    const authorField = document.getElementById('artAuthor');
+    if (authorField) { authorField.value = a.author; authorField.readOnly = true; }
+
+    /* Image */
+    if (a.image) {
+      _artImageBase64 = a.image;
+      document.getElementById('artImgPreview').src = a.image;
+      document.getElementById('artImgPreviewArea').style.display = 'block';
+      document.getElementById('artUploadZone').style.display = 'none';
+    } else {
+      _artImageBase64 = null;
+    }
+
+    _editingArticleId = id;
+
+    /* Show edit-mode heading + banner */
+    document.getElementById('artFormHeading').textContent = '💾 Edit Article';
+    const banner = document.getElementById('artEditBanner');
+    banner.style.display = '';
+    banner.innerHTML =
+      '<span>Editing: <em>' + escapeHtml(a.title.slice(0, 40)) + (a.title.length > 40 ? '…' : '') + '</em></span>' +
+      '<button class="art-cancel-edit-btn" onclick="cancelEditMode()">✕ Cancel</button>';
+
+    /* Scroll form into view */
+    document.getElementById('artTitle').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  /* ── Delete an article (author only) ─────────── */
+  function deleteArticle(id) {
+    /* Create confirm overlay */
+    const overlay = document.createElement('div');
+    overlay.className = 'confirm-dialog-overlay';
+    overlay.id = 'confirm-dialog-overlay';
+    overlay.innerHTML =
+      '<div class="confirm-dialog">' +
+        '<h3>🗑️ Delete Article?</h3>' +
+        '<p>This action cannot be undone. Your article and all its comments will be permanently removed.</p>' +
+        '<div class="confirm-dialog-actions">' +
+          '<button class="confirm-cancel-btn" onclick="document.getElementById(\'confirm-dialog-overlay\').remove()">Cancel</button>' +
+          '<button class="confirm-delete-btn" onclick="confirmDeleteArticle(\'' + escapeHtml(id) + '\')">Delete</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+  }
+
+  async function confirmDeleteArticle(id) {
+    /* Close dialog immediately for snappy UX */
+    const overlay = document.getElementById('confirm-dialog-overlay');
+    if (overlay) overlay.remove();
+
+    /* Remove from Supabase (or localStorage fallback) */
+    if (_sbConfigured) {
+      const { error } = await _sb.from('articles').delete().eq('id', id);
+      if (error) { console.warn('[Supabase] delete article error:', error.message); }
+    } else {
+      _articlesCache = _articlesCache.filter(a => a.id !== id);
+      localStorage.setItem('opnet_articles', JSON.stringify(_articlesCache));
+    }
+
+    /* Clean up orphaned likes + comments (still in localStorage) */
+    const likes = getLikes();
+    delete likes[id];
+    saveLikes(likes);
+
+    const comments = getComments();
+    delete comments[id];
+    saveComments(comments);
+
+    renderArticles();
+    renderLeaderboard();
+  }
+
+  /* ── Feature 1: auto-fill author from wallet ─── */
+  function prefillAuthorFromWallet() {
+    const authorField = document.getElementById('artAuthor');
+    if (!authorField) return;
+
+    /* While in edit mode, keep field locked */
+    if (_editingArticleId) return;
+
+    const walletAddr = window.__walletAddress;
+    if (!walletAddr) {
+      authorField.readOnly = false;
+      authorField.title = '';
+      return;
+    }
+
+    /* Look for an existing article from this wallet */
+    const articles = getArticles();
+    const prev = articles.find(a => a.walletAddress === walletAddr && a.author && a.author !== 'Anonymous');
+    if (prev) {
+      authorField.value    = prev.author;
+      authorField.readOnly = true;
+      authorField.title    = 'Your identity is locked to your wallet address (' + walletAddr.slice(0, 8) + '…)';
+    } else {
+      authorField.readOnly = false;
+      authorField.title    = '';
+    }
+  }
+
+  /* ── Image upload for article form ───────────── */
+  let _artImageBase64 = null; // data URL or null; set by handleArticleImage()
+
+  function initImageUpload() {
+    const zone  = document.getElementById('artUploadZone');
+    const input = document.getElementById('artImageInput');
+    if (!zone || !input) return;
+
+    zone.addEventListener('dragover', e => {
+      e.preventDefault();
+      zone.classList.add('drag-over');
+    });
+    zone.addEventListener('dragleave', e => {
+      if (!zone.contains(e.relatedTarget)) zone.classList.remove('drag-over');
+    });
+    zone.addEventListener('drop', e => {
+      e.preventDefault();
+      zone.classList.remove('drag-over');
+      const file = e.dataTransfer.files[0];
+      if (file) handleArticleImage(file);
+    });
+
+    input.addEventListener('change', () => {
+      if (input.files[0]) handleArticleImage(input.files[0]);
+      input.value = ''; // reset so same file can be re-selected after removal
+    });
+  }
+
+  function handleArticleImage(file) {
+    const ALLOWED   = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+
+    if (!ALLOWED.includes(file.type)) {
+      alert('Unsupported file type. Please choose a JPG, PNG, GIF, or WebP image.');
+      return;
+    }
+    if (file.size > MAX_BYTES) {
+      alert('Image is too large (' + (file.size / 1024 / 1024).toFixed(1) + ' MB). Maximum size is 5 MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = ev => {
+      _artImageBase64 = ev.target.result; // e.g. "data:image/png;base64,..."
+      document.getElementById('artImgPreview').src = _artImageBase64;
+      document.getElementById('artImgInfo').textContent =
+        escapeHtml(file.name) + ' · ' + (file.size / 1024).toFixed(1) + ' KB';
+      document.getElementById('artImgPreviewArea').style.display = 'block';
+      document.getElementById('artUploadZone').style.display = 'none';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function removeArticleImage() {
+    _artImageBase64 = null;
+    document.getElementById('artImgPreview').src = '';
+    document.getElementById('artImgInfo').textContent = '';
+    document.getElementById('artImgPreviewArea').style.display = 'none';
+    document.getElementById('artUploadZone').style.display = '';
+  }
+
+  /* ── Expert Analyst cards — expand / collapse ─── */
+  function toggleAnalyst(id) {
+    const card = document.getElementById('analyst-' + id);
+    const full = document.getElementById('analyst-' + id + '-full');
+    const btn  = card.querySelector('.analyst-expand-btn');
+    if (!card || !full || !btn) return;
+    const isOpen = card.classList.toggle('expanded');
+    btn.innerHTML = isOpen
+      ? 'Show less &#9650;'
+      : 'Read more &#9660;';
+    full.style.display = isOpen ? 'block' : 'none';
+  }
+
+  /* ══ Memes Tab ═══════════════════════════════════════════════════════ */
+
+  /* ── Storage helpers ─────────────────────────── */
+  function getMemes() {
+    return _memesCache;
+  }
+  /* saveMemes() is no longer used directly — Supabase handles persistence */
+
+  function getMemeLikes() {
+    try { return JSON.parse(localStorage.getItem('opnet_meme_likes') || '{}'); }
+    catch { return {}; }
+  }
+  function saveMemeLikes(data) { localStorage.setItem('opnet_meme_likes', JSON.stringify(data)); }
+
+  function getMemeComments() {
+    try { return JSON.parse(localStorage.getItem('opnet_meme_comments') || '{}'); }
+    catch { return {}; }
+  }
+  function saveMemeComments(data) { localStorage.setItem('opnet_meme_comments', JSON.stringify(data)); }
+
+  /* ── Image upload state ──────────────────────── */
+  let _memeImageBase64 = null;
+
+  function initMemeImageUpload() {
+    const zone  = document.getElementById('memeUploadZone');
+    const input = document.getElementById('memeImageInput');
+    if (!zone || !input) return;
+
+    zone.addEventListener('dragover', e => {
+      e.preventDefault();
+      zone.classList.add('drag-over');
+    });
+    zone.addEventListener('dragleave', e => {
+      if (!zone.contains(e.relatedTarget)) zone.classList.remove('drag-over');
+    });
+    zone.addEventListener('drop', e => {
+      e.preventDefault();
+      zone.classList.remove('drag-over');
+      const file = e.dataTransfer.files[0];
+      if (file) handleMemeImage(file);
+    });
+    input.addEventListener('change', () => {
+      if (input.files[0]) handleMemeImage(input.files[0]);
+      input.value = '';
+    });
+  }
+
+  function handleMemeImage(file) {
+    const ALLOWED   = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
+
+    if (!ALLOWED.includes(file.type)) {
+      alert('Unsupported file type. Please choose a JPG, PNG, GIF, or WebP image.');
+      return;
+    }
+    if (file.size > MAX_BYTES) {
+      alert('Image is too large (' + (file.size / 1024 / 1024).toFixed(1) + ' MB). Maximum size is 10 MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = ev => {
+      _memeImageBase64 = ev.target.result;
+      document.getElementById('memePreviewImg').src = _memeImageBase64;
+      document.getElementById('memePreviewArea').style.display = 'block';
+      document.getElementById('memeUploadZone').style.display = 'none';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function removeMemeImage() {
+    _memeImageBase64 = null;
+    document.getElementById('memePreviewImg').src = '';
+    document.getElementById('memePreviewArea').style.display = 'none';
+    document.getElementById('memeUploadZone').style.display = '';
+  }
+
+  /* ── Submit meme ─────────────────────────────── */
+  const MEME_RATE_LIMIT_MS = 5 * 60 * 60 * 1000; // 5 hours
+
+  function getMemeLastPost() {
+    try { return JSON.parse(localStorage.getItem('opnet_meme_lastpost') || '{}'); }
+    catch { return {}; }
+  }
+
+  async function submitMeme() {
+    const fb = document.getElementById('memeFeedback');
+    fb.textContent = '';
+    fb.className   = '';
+
+    if (!window.__walletAddress) {
+      fb.textContent = '🔗 Connect your OP_WALLET to post a meme.';
+      fb.className   = 'art-feedback-err';
+      return;
+    }
+
+    /* ── Rate limit: 1 meme per 5 hours per wallet ── */
+    const walletAddr  = window.__walletAddress;
+    const lastPostMap = getMemeLastPost();
+    const lastPost    = lastPostMap[walletAddr] || 0;
+    const elapsed     = Date.now() - lastPost;
+    if (elapsed < MEME_RATE_LIMIT_MS) {
+      const remaining = MEME_RATE_LIMIT_MS - elapsed;
+      const hLeft = Math.floor(remaining / 3600000);
+      const mLeft = Math.floor((remaining % 3600000) / 60000);
+      fb.innerHTML = `⏳ You can post one meme every 5 hours. Next post in <strong>${hLeft}h ${mLeft}m</strong>.`;
+      fb.className = 'meme-rate-msg';
+      return;
+    }
+
+    if (!_memeImageBase64) {
+      fb.textContent = 'Please select an image to upload.';
+      fb.className   = 'art-feedback-err';
+      return;
+    }
+
+    const caption = (document.getElementById('memeCaption').value || '').trim().slice(0, 140);
+
+    const meme = {
+      id:            Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      image:         _memeImageBase64,
+      caption:       caption,
+      walletAddress: walletAddr,
+      timestamp:     Date.now(),
+    };
+
+    if (_sbConfigured) {
+      fb.innerHTML = '<span style="color:#888">Uploading…</span>';
+      const { error } = await _sb.from('memes').insert(_memeToRow(meme));
+      if (error) { fb.textContent = '❌ Upload failed: ' + error.message; fb.className = 'art-feedback-err'; return; }
+    } else {
+      /* localStorage fallback */
+      _memesCache = [meme, ...getMemes()];
+      localStorage.setItem('opnet_memes', JSON.stringify(_memesCache));
+    }
+
+    /* Record last post time (stays in localStorage — rate-limit is per-device) */
+    lastPostMap[walletAddr] = Date.now();
+    localStorage.setItem('opnet_meme_lastpost', JSON.stringify(lastPostMap));
+
+    /* Reset form */
+    removeMemeImage();
+    document.getElementById('memeCaption').value = '';
+    fb.textContent = '✅ Meme posted!';
+    fb.style.color = '#00e676';
+    setTimeout(() => { fb.textContent = ''; fb.style.color = ''; }, 2500);
+
+    /* Switch to feed so they can see it */
+    switchMemeTab('feed');
+    renderMemes();
+    renderMemeLeaderboard();
+  }
+
+  /* ── Render gallery ──────────────────────────── */
+  function timeAgo(ms) {
+    const s = Math.floor((Date.now() - ms) / 1000);
+    if (s < 60)   return s + 's ago';
+    if (s < 3600) return Math.floor(s / 60) + 'm ago';
+    if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+    return Math.floor(s / 86400) + 'd ago';
+  }
+
+  async function renderMemes() {
+    await _sbLoadMemes();
+    const gallery = document.getElementById('memeGallery');
+    if (!gallery) return;
+
+    const memes    = getMemes();
+    const likes    = getMemeLikes();
+    const comments = getMemeComments();
+    const myWallet = window.__walletAddress || '';
+
+    if (!memes.length) {
+      gallery.innerHTML = '<p class="meme-gallery-empty">No memes yet — be the first to upload!</p>';
+      return;
+    }
+
+    gallery.innerHTML = '<div class="meme-grid">' + memes.map(m => {
+      const mId       = m.id;
+      const likesArr  = likes[mId] || [];
+      const hasLiked  = myWallet && likesArr.includes(myWallet);
+      const likeCount = likesArr.length;
+      const cmts      = comments[mId] || [];
+      const cntLabel  = cmts.length ? ' ' + cmts.length : '';
+      const uploaderShort = m.walletAddress
+        ? m.walletAddress.slice(0, 6) + '…' + m.walletAddress.slice(-4)
+        : 'Anonymous';
+
+      const isOwner = myWallet && (myWallet === m.walletAddress || myWallet === ADMIN_WALLET);
+      const deleteBtnHtml = isOwner
+        ? `<button class="meme-delete-btn" onclick="confirmDeleteMeme('${mId}')">🗑️</button>`
+        : '';
+
+      return `<div class="meme-card" id="meme-card-${mId}">
+  <div class="meme-img-wrap">
+    <img class="meme-card-img" src="${m.image}" alt="${escapeHtml(m.caption || 'Meme')}" loading="lazy">
+  </div>
+  <div class="meme-card-body">
+    ${m.caption ? `<div class="meme-card-caption">${escapeHtml(m.caption)}</div>` : ''}
+    <div class="meme-card-meta">
+      <span class="meme-uploader-addr">${uploaderShort}</span>
+      <span>·</span>
+      <span>${timeAgo(m.timestamp)}</span>
+    </div>
+    <div class="meme-card-actions">
+      <button class="meme-like-btn${hasLiked ? ' liked' : ''}" onclick="likeMeme('${mId}')" id="meme-like-btn-${mId}">
+        ${hasLiked ? '❤️' : '🤍'} ${likeCount}
+      </button>
+      <button class="meme-comment-btn" onclick="toggleMemeComments('${mId}')">💬${cntLabel}</button>
+      ${deleteBtnHtml}
+    </div>
+    <div class="meme-gate-msg" id="meme-gate-${mId}" style="display:none">
+      🔗 Connect your OP_WALLET to like and comment
+    </div>
+    <div class="meme-comments-wrap" id="meme-cmts-${mId}" style="display:none">
+      <div id="meme-cmt-list-${mId}">
+        ${cmts.length
+          ? cmts.map(c => `<div class="meme-cmt-item">
+              <div class="meme-cmt-header">
+                <span class="meme-cmt-name">${escapeHtml(c.wallet.slice(0,6) + '…' + c.wallet.slice(-4))}</span>
+                <span class="meme-cmt-time">${timeAgo(c.ts)}</span>
+              </div>
+              <div class="meme-cmt-text">${escapeHtml(c.text)}</div>
+            </div>`).join('')
+          : '<p class="meme-no-cmt">No comments yet.</p>'
+        }
+      </div>
+      <div class="meme-cmt-form">
+        <textarea class="meme-cmt-textarea" id="meme-cmt-input-${mId}" placeholder="Add a comment…" rows="2"></textarea>
+        <button class="meme-cmt-post-btn" onclick="postMemeComment('${mId}')">Post</button>
+      </div>
+    </div>
+  </div>
+</div>`;
+    }).join('') + '</div>';
+  }
+
+  /* ── Like a meme ─────────────────────────────── */
+  function likeMeme(mId) {
+    const myWallet = window.__walletAddress;
+    if (!myWallet) {
+      const gate = document.getElementById('meme-gate-' + mId);
+      if (gate) { gate.style.display = ''; setTimeout(() => { gate.style.display = 'none'; }, 4000); }
+      return;
+    }
+
+    const likes    = getMemeLikes();
+    const arr      = likes[mId] || [];
+    if (arr.includes(myWallet)) return; // already liked
+    arr.push(myWallet);
+    likes[mId] = arr;
+    saveMemeLikes(likes);
+
+    /* Optimistic UI update */
+    const btn = document.getElementById('meme-like-btn-' + mId);
+    if (btn) {
+      btn.classList.add('liked');
+      btn.innerHTML = '❤️ ' + arr.length;
+    }
+  }
+
+  /* ── Toggle comments panel ───────────────────── */
+  function toggleMemeComments(mId) {
+    const myWallet = window.__walletAddress;
+    const wrap     = document.getElementById('meme-cmts-' + mId);
+    if (!wrap) return;
+
+    if (!myWallet) {
+      const gate = document.getElementById('meme-gate-' + mId);
+      if (gate) { gate.style.display = ''; setTimeout(() => { gate.style.display = 'none'; }, 4000); }
+      return;
+    }
+
+    wrap.style.display = wrap.style.display === 'none' ? '' : 'none';
+  }
+
+  /* ── Post a meme comment ─────────────────────── */
+  function postMemeComment(mId) {
+    const myWallet = window.__walletAddress;
+    if (!myWallet) return;
+
+    const input = document.getElementById('meme-cmt-input-' + mId);
+    if (!input) return;
+    const text = input.value.trim();
+    if (!text) return;
+
+    const comments = getMemeComments();
+    const arr      = comments[mId] || [];
+    arr.push({ wallet: myWallet, text, ts: Date.now() });
+    comments[mId] = arr;
+    saveMemeComments(comments);
+    input.value = '';
+
+    /* Re-render comment list */
+    const list = document.getElementById('meme-cmt-list-' + mId);
+    if (list) {
+      list.innerHTML = arr.map(c => `<div class="meme-cmt-item">
+        <div class="meme-cmt-header">
+          <span class="meme-cmt-name">${escapeHtml(c.wallet.slice(0,6) + '…' + c.wallet.slice(-4))}</span>
+          <span class="meme-cmt-time">${timeAgo(c.ts)}</span>
+        </div>
+        <div class="meme-cmt-text">${escapeHtml(c.text)}</div>
+      </div>`).join('');
+    }
+
+    /* Update comment count badge on toggle button */
+    const cmtBtn = document.querySelector(`#meme-card-${mId} .meme-comment-btn`);
+    if (cmtBtn) cmtBtn.textContent = '💬 ' + arr.length;
+  }
+
+  /* ── Delete meme (confirm dialog) ───────────── */
+  function confirmDeleteMeme(mId) {
+    const overlay = document.createElement('div');
+    overlay.className = 'confirm-dialog-overlay';
+    overlay.innerHTML = `<div class="confirm-dialog">
+      <p class="confirm-dialog-msg">Delete this meme? This cannot be undone.</p>
+      <div class="confirm-dialog-btns">
+        <button class="confirm-btn-cancel" onclick="this.closest('.confirm-dialog-overlay').remove()">Cancel</button>
+        <button class="confirm-btn-delete" onclick="deleteMeme('${mId}'); this.closest('.confirm-dialog-overlay').remove()">Delete</button>
+      </div>
+    </div>`;
+    document.body.appendChild(overlay);
+  }
+
+  async function deleteMeme(mId) {
+    const myWallet = window.__walletAddress;
+    if (!myWallet) return;
+
+    const memes = getMemes();
+    const meme  = memes.find(m => m.id === mId);
+    if (!meme) return;
+
+    const isOwner = myWallet === meme.walletAddress || myWallet === ADMIN_WALLET;
+    if (!isOwner) return;
+
+    if (_sbConfigured) {
+      const { error } = await _sb.from('memes').delete().eq('id', mId);
+      if (error) { console.warn('[Supabase] delete meme error:', error.message); return; }
+    } else {
+      _memesCache = memes.filter(m => m.id !== mId);
+      localStorage.setItem('opnet_memes', JSON.stringify(_memesCache));
+    }
+    renderMemes();
+  }
+
+  /* ── Memes: sub-tab switch ───────────────────── */
+  function switchMemeTab(tab) {
+    document.getElementById('memeTabFeed').style.display   = tab === 'feed'   ? '' : 'none';
+    document.getElementById('memeTabSubmit').style.display = tab === 'submit' ? '' : 'none';
+    document.getElementById('memeTab-feed').classList.toggle('active',   tab === 'feed');
+    document.getElementById('memeTab-submit').classList.toggle('active', tab === 'submit');
+  }
+
+  /* ── Memes: leaderboard ──────────────────────── */
+  function renderMemeLeaderboard() {
+    const el = document.getElementById('memeLeaderboard');
+    if (!el) return;
+
+    const memes = getMemes();
+    const likes = getMemeLikes();
+
+    if (!memes.length) {
+      el.innerHTML = '<p class="meme-lb-empty">No memes yet.</p>';
+      return;
+    }
+
+    /* Aggregate by wallet */
+    const byWallet = {};
+    for (const m of memes) {
+      const key = m.walletAddress || 'anon';
+      if (!byWallet[key]) byWallet[key] = { count: 0, totalLikes: 0 };
+      byWallet[key].count++;
+      byWallet[key].totalLikes += (likes[m.id] || []).length;
+    }
+
+    const sorted = Object.entries(byWallet)
+      .sort((a, b) => b[1].count - a[1].count || b[1].totalLikes - a[1].totalLikes)
+      .slice(0, 10);
+
+    const rankClass = i => i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
+    const rankEmoji = i => i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1);
+
+    el.innerHTML = sorted.map(([wallet, stats], i) => {
+      const short = wallet === 'anon'
+        ? 'Anonymous'
+        : wallet.slice(0, 6) + '…' + wallet.slice(-4);
+      return `<div class="meme-lb-row">
+        <div class="meme-lb-rank ${rankClass(i)}">${rankEmoji(i)}</div>
+        <div class="meme-lb-info">
+          <div class="meme-lb-addr">${escapeHtml(short)}</div>
+          <div class="meme-lb-likes">❤️ ${stats.totalLikes} likes</div>
+        </div>
+        <div class="meme-lb-badge">${stats.count} meme${stats.count !== 1 ? 's' : ''}</div>
+      </div>`;
+    }).join('');
+  }
+
+  /* ── Bootstrap ───────────────────────────────── */
+  initImageUpload();
+  initMemeImageUpload();
+  fetchFearGreed();
+  fetchNews();
+  loadData();
+  /* Pre-warm Supabase caches so Articles/Memes tabs render instantly on first click */
+  _sbLoadArticles();
+  _sbLoadMemes();
+  /* Show a banner if Supabase credentials haven't been configured yet */
+  setTimeout(_maybeShowSetupBanner, 1200);
+</script>
+
+<!-- Vite entry — bundles React + @btc-vision/walletconnect for the wallet button -->
+<script type="module" src="/src/main.tsx"></script>
+
+</body>
+</html>
